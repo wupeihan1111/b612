@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 書本 Day 3–10 版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 書本優先版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -205,11 +205,16 @@ function status(id) { const x = ws(id); if (!x.seen) return ["new", "還沒遇�
 /* New words never spill into the next unit within a day: the day takes what is left of the current unit
    (40 words = one unit = both volcanoes). If only half a unit is left, the second volcano becomes a review,
    so the next day starts cleanly on a new unit. */
-function unitPool(exclude = []) {
+// New words always come from the book first (Day 1, Day 2, then b3, b4, ...). Words left over in the topic units
+// wait until the whole book is done, so a half-finished topic unit never pushes the book back.
+function isBookDeck(id) { return id === "d1" || id === "d2" || /^b\d+$/.test(id) }
+function firstNewWord(exclude = []) {
   const unseen = ALL().filter(w => !ws(w.id).seen && !exclude.includes(w.id));
-  if (!unseen.length) return [];
-  const deck = unseen[0].deck;
-  return unseen.filter(w => w.deck === deck).map(w => w.id);
+  return unseen.find(w => isBookDeck(w.deck)) || unseen[0] || null;
+}
+function unitPool(exclude = []) {
+  const first = firstNewWord(exclude); if (!first) return [];
+  return ALL().filter(w => w.deck === first.deck && !ws(w.id).seen && !exclude.includes(w.id)).map(w => w.id);
 }
 // One unit a day (40 new words): the two new-word volcanoes split whatever is left of the current unit in half,
 // so a 46-word unit becomes 23 + 23 and no unit ever spills into the next day.
@@ -245,7 +250,7 @@ function streak() {
   }
 }
 function daysLeft() { return Math.max(0, EXAM - today()) }
-function currentDeck() { const w = ALL().find(w => !ws(w.id).seen); const id = w ? w.deck : null; const d = DECKS.find(d => d.id === id); return d ? d.title : (id ? "我的單字" : "全部遇見了") }
+function currentDeck() { const w = firstNewWord(); const id = w ? w.deck : null; const d = DECKS.find(d => d.id === id); return d ? d.title : (id ? "我的單字" : "全部遇見了") }
 
 /* ---------- 發音 ---------- */
 let voices = [];
