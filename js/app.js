@@ -578,11 +578,13 @@ function drawJourney(cv, frac, tick) {
   ctx.fillStyle = "#0f1430"; ctx.fillRect(0, 0, w, h);
   // one continuous track: dim for the road ahead, and the walked part blends from planet colour to planet colour
   const sx = i => 8 + Math.round(i * 112 / (STOPS.length - 1)), mx = 8 + Math.round(Math.min(1, frac) * 112);
-  ctx.fillStyle = "#39427a"; ctx.fillRect(8, 19, 112, 1);
   const mix = (a, b, k) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16); const c = [16, 8, 0].map(sh => Math.round(((pa >> sh) & 255) * (1 - k) + ((pb >> sh) & 255) * k)); return `rgb(${c.join(",")})` };
-  for (let x = 8; x <= mx; x++) {
+  // leave a one-pixel gap around each stop so the stops read as little square stars, not part of the line
+  const nearStop = x => STOPS.some((p, i) => Math.abs(x - sx(i)) <= (i === 7 ? 4 : 3));
+  for (let x = 8; x <= 120; x++) {
+    if (nearStop(x)) continue;
     const f = (x - 8) / 112 * (STOPS.length - 1), i = Math.min(STOPS.length - 2, Math.floor(f));
-    ctx.fillStyle = mix(STOPS[i].col, STOPS[i + 1].col, f - i); ctx.fillRect(x, 19, 1, 1);
+    ctx.fillStyle = x <= mx ? mix(STOPS[i].col, STOPS[i + 1].col, f - i) : "#39427a"; ctx.fillRect(x, 19, 1, 1);
   }
   STOPS.forEach((p, i) => {
     const x = sx(i), r = i === 7 ? 3 : 2;
