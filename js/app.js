@@ -1,12 +1,16 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-29 · 旅程虛實線版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 書本 Day 3 版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
 const DECKS = (() => {
-  const base = window.B612_DECKS || [], more = window.B612_DECKS_MORE || [];
-  return [...base.filter(d => d.id !== "d0"), ...more, ...base.filter(d => d.id === "d0")];
+  // Book Day 1–2, then the two topic units already studied, then the book from Day 3 on, then the remaining
+  // topic units and the movie bonus. A word that appears twice is taught once, where it first comes.
+  const base = window.B612_DECKS || [], more = window.B612_DECKS_MORE || [], book = window.B612_BOOK || [];
+  const early = ["d3", "d4"];
+  return [...base.filter(d => d.id !== "d0"), ...more.filter(d => early.includes(d.id)), ...book,
+    ...more.filter(d => !early.includes(d.id)), ...base.filter(d => d.id === "d0")];
 })();
 const seenWords = new Set();
 const BOOK_WORDS = DECKS.flatMap(d => d.words.map((a, i) => ({
@@ -207,18 +211,25 @@ function unitPool(exclude = []) {
   const deck = unseen[0].deck;
   return unseen.filter(w => w.deck === deck).map(w => w.id);
 }
+// One unit a day (40 new words): the two new-word volcanoes split whatever is left of the current unit in half,
+// so a 46-word unit becomes 23 + 23 and no unit ever spills into the next day.
+function oneUnitADay() { return S.settings.perDay >= 40 }
+function splitPool(pool) {
+  if (oneUnitADay()) { const h = Math.ceil(pool.length / 2); return [pool.slice(0, h), pool.slice(h)] }
+  const per = S.settings.perDay, half = Math.ceil(per / 2); return [pool.slice(0, half), pool.slice(half, per)];
+}
 function ensureToday() {
   const t = today(), per = S.settings.perDay, half = Math.ceil(per / 2);
   if (S.today && S.today.day === t) {
     // Units may have been added since this morning: refill any volcano not cleared yet, from the current unit.
     const T = S.today;
-    const v1 = T.done[0] ? T.v1 : unitPool().slice(0, half);
-    const v2 = T.done[1] ? T.v2 : unitPool(v1).slice(0, T.done[0] ? per - half : per - v1.length);
+    const v1 = T.done[0] ? T.v1 : splitPool(unitPool())[0];
+    const v2 = T.done[1] ? T.v2 : T.done[0] ? (oneUnitADay() ? unitPool(v1) : unitPool(v1).slice(0, per - half)) : splitPool(unitPool())[1];
     if (v1.join() !== T.v1.join() || v2.join() !== T.v2.join()) { T.v1 = v1; T.v2 = v2; save() }
     return;
   }
-  const pool = unitPool();
-  S.today = { day: t, v1: pool.slice(0, half), v2: pool.slice(half, per), done: [false, false, false] };
+  const [v1, v2] = splitPool(unitPool());
+  S.today = { day: t, v1, v2, done: [false, false, false] };
   save();
 }
 function streak() {
@@ -1158,7 +1169,7 @@ function renderSettings() {
     <h3>每日節奏</h3>
     <label for="per">每天新單字數量（明天起生效）
       <select id="per">${[10, 20, 30, 40].map(n => `<option value="${n}" ${st.perDay === n ? "selected" : ""}>${n} 個（兩座活火山各 ${Math.ceil(n / 2)}）</option>`).join("")}</select></label>
-    <p class="note">書本每個 Day 有 40 字。設 40 就是一天讀完一個 Day，30 天讀完整本，最後兩週專心複習。</p>
+    <p class="note">設 40 就是「一天一個單元」：不管單元有幾個字，兩座活火山都會把它對半分，當天讀完。</p>
   </section>
   <section class="sect">
     <h3>澆水時間</h3>

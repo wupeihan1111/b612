@@ -1,6 +1,6 @@
 /* Day 3–10：多益高頻字，依主題分組（不是書上的單元，是我另外整理的）。格式同 words.js。 */
 window.B612_DECKS_MORE = [
- {id:"d3", title:"Day 3 · 辦公室日常", words:[
+ {id:"d3", title:"主題 · 辦公室日常", words:[
  ["supervisor","n.","主管；上司","Please ask your supervisor before leaving early.","提早離開前請先問你的主管。","super（在上面）＋ vise（看）＝在上面看著你的人",null],
  ["assignment","n.","（分派的）任務；工作","I finished the assignment ahead of schedule.","我提前完成了這項任務。","assign（分派）＋ -ment",null],
  ["assign","v.","分派；指派","The manager assigned the project to Tom.","經理把這個專案指派給湯姆。","assign A to B = 把 A 分派給 B",null],
@@ -42,7 +42,7 @@ window.B612_DECKS_MORE = [
  ["performance","n.","表現；績效","Bonuses are based on performance.","獎金依績效而定。","perform（表現）＋ -ance；performance review 績效考核",null],
  ["feedback","n.","意見回饋","Thank you for your feedback.","謝謝你的回饋。","feed（餵）＋ back：把意見餵回來",null],
  ]},
- {id:"d4", title:"Day 4 · 會議與簡報", words:[
+ {id:"d4", title:"主題 · 會議與簡報", words:[
  ["agenda","n.","議程","What's on the agenda today?","今天議程有什麼？","on the agenda = 列在議程上",null],
  ["minutes","n.","會議紀錄","Who will take the minutes?","誰負責做會議紀錄？","take the minutes 做紀錄，不是「分鐘」",null],
  ["chair","v./n.","主持；主席","Ms. Park will chair the meeting.","朴小姐將主持會議。","chairperson 主席",null],
@@ -84,7 +84,7 @@ window.B612_DECKS_MORE = [
  ["delay","v./n.","延誤；延後","The meeting was delayed by an hour.","會議延後了一小時。","without delay = 立刻",null],
  ["cancel","v.","取消","The event was canceled due to rain.","活動因雨取消。","cancellation 取消（名詞）",null],
  ]},
- {id:"d5", title:"Day 5 · 行銷與廣告", words:[
+ {id:"d5", title:"主題 · 行銷與廣告", words:[
  ["advertise","v.","打廣告","We advertise on social media.","我們在社群媒體上打廣告。","ad（廣告）就是 advertisement 的縮寫",null],
  ["advertisement","n.","廣告","I saw your advertisement in the newspaper.","我在報紙上看到你們的廣告。","常縮寫成 ad",null],
  ["campaign","n.","（宣傳）活動","The new campaign starts next week.","新的宣傳活動下週開始。","marketing campaign 行銷活動",null],
@@ -126,7 +126,7 @@ window.B612_DECKS_MORE = [
  ["sample","n./v.","樣品；試用","Free samples are available at the counter.","櫃台有免費試用品。","sample 也可當動詞「試吃、試用」",null],
  ["response","n.","回應","The response to the new product was positive.","新產品的反應很正面。","respond（回應）→ response",null],
  ]},
- {id:"d6", title:"Day 6 · 顧客服務", words:[
+ {id:"d6", title:"主題 · 顧客服務", words:[
  ["complaint","n.","抱怨；客訴","We received a complaint about the noise.","我們收到關於噪音的客訴。","file a complaint 提出申訴",null],
  ["complain","v.","抱怨","Several guests complained about the room.","好幾位房客抱怨房間。","complain about ⋯",null],
  ["inquiry","n.","詢問","Thank you for your inquiry.","感謝您的詢問。","email 開頭常見；也拼 enquiry",null],
@@ -168,7 +168,7 @@ window.B612_DECKS_MORE = [
  ["contact","v./n.","聯絡","Please contact us at any time.","歡迎隨時聯絡我們。","contact 直接接人，不加 to",null],
  ["available","adj.","有空的；可取得的","Is Mr. Lin available now?","林先生現在有空嗎？","多益最高頻字之一",null],
  ]},
- {id:"d7", title:"Day 7 · 採購與訂單", words:[
+ {id:"d7", title:"主題 · 採購與訂單", words:[
  ["purchase","v./n.","購買","You can purchase tickets online.","你可以線上購票。","purchase = buy，比較正式",null],
  ["order","v./n.","訂購；訂單","I'd like to order 50 chairs.","我想訂 50 張椅子。","place an order 下訂單",null],
  ["quote","n./v.","報價","Could you send me a quote?","可以寄報價給我嗎？","quotation 報價單",null],
@@ -210,7 +210,7 @@ window.B612_DECKS_MORE = [
  ["dispatch","v./n.","發送；派遣","Your order was dispatched this morning.","您的訂單今早已出貨。","dispatch = send out",null],
  ["backorder","n./v.","延後交貨（的訂單）","The item is on backorder until June.","這項商品要到六月才能出貨。","缺貨時先接單、之後補出貨",null],
  ]},
- {id:"d8", title:"Day 8 · 財務與會計", words:[
+ {id:"d8", title:"主題 · 財務與會計", words:[
  ["finance","n.","財務；金融","She works in finance.","她從事金融業。","finance department 財務部",null],
  ["financial","adj.","財務的","The company is in financial trouble.","公司陷入財務困境。","financial statement 財務報表",null],
  ["accounting","n.","會計","He studied accounting in college.","他大學念會計。","accountant 會計師",null],
@@ -252,7 +252,7 @@ window.B612_DECKS_MORE = [
  ["shareholder","n.","股東","Shareholders will meet in April.","股東四月開會。","share（股份）＋ holder",null],
  ["bankrupt","adj.","破產的","The store went bankrupt.","這家店破產了。","go bankrupt 破產",null],
  ]},
- {id:"d9", title:"Day 9 · 出差與旅遊", words:[
+ {id:"d9", title:"主題 · 出差與旅遊", words:[
  ["itinerary","n.","行程表","I'll email you the itinerary.","我會把行程表寄給你。","出差題必考",null],
  ["accommodation","n.","住宿","Accommodation is included in the price.","價格含住宿。","accommodate（容納）",null],
  ["reservation","n.","預訂","I'd like to make a reservation.","我想要預訂。","make a reservation 訂位",null],
@@ -294,7 +294,7 @@ window.B612_DECKS_MORE = [
  ["platform","n.","月台","The train leaves from platform 3.","火車從第三月台出發。","也指「平台」",null],
  ["shuttle","n.","接駁車","A free shuttle runs to the airport.","有免費接駁車到機場。","shuttle bus 接駁巴士",null],
  ]},
- {id:"d10", title:"Day 10 · 物流與運送", words:[
+ {id:"d10", title:"主題 · 物流與運送", words:[
  ["shipping","n.","運送；運費","Shipping is free on orders over $50.","訂單滿 50 美元免運。","shipping fee 運費",null],
  ["ship","v.","運送；出貨","We ship to over 40 countries.","我們出貨到 40 多國。","ship 不一定用船",null],
  ["freight","n.","貨運","Freight costs have gone up.","貨運成本上升了。","gh 不發音",null],
