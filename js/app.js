@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-27 · Safari 捷徑版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-29 · 候鳥與玫瑰版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -33,22 +33,43 @@ const STOPS = [
     lines: ["早安！晚安！我每天準時點燈、熄燈。", "你也每天準時回來清火山，對吧？", "我們是同一種人。這盞燈送你。"] },
   { id: "geo", name: "地理學家的星球", who: "地理學家", col: "#6cbf7a", gift: "globe", giftName: "地理學家的地球儀",
     lines: ["我只記錄永遠不會改變的東西。", "你腦袋裡的那些單字，已經不會跑掉了。", "下一站，去地球吧。那裡有人在等你。"] },
-  { id: "earth", name: "地球", who: "狐狸", col: "#4aa3df", gift: "fox", giftName: "狐狸朋友",
-    lines: ["你終於來了。這裡就是考場。", "你每天都來，所以你已經馴養了好多單字。", "重要的東西，用心才看得見。我跟你回 B612，考試加油。"] },
+  { id: "earth", name: "地球", who: "狐狸", col: "#4aa3df", gift: "wheat", giftName: "一片麥田",
+    lines: ["你好。我是狐狸。我還不能跟你玩，因為我還沒有被馴養。", "馴養，就是「建立關係」。你每天都回來背單字，你已經馴養了好多個字。",
+      "麥田本來對我沒有意義，但它的金黃色會讓我想起你的頭髮。", "只有用心才看得清楚。這裡就是考場，我跟你回 B612，考試加油。"] },
 ];
 function legsDone() { return Math.min(STOPS.length - 1, Math.floor(seenCount() / LEG)) }
 function nextStop() { const i = legsDone() + 1; return i < STOPS.length ? { stop: STOPS[i], left: i * LEG - seenCount() } : null }
 function pendingLanding() { for (let i = 1; i <= legsDone(); i++) if (!S.visited.includes(STOPS[i].id)) return STOPS[i].id; return null }
-function foxHourNow() { return new Date().getHours() === S.settings.foxHour }
-const LINES = [
-  "狐狸說：馴養需要時間。今天也來馴養幾個字吧。",
-  "猴麵包樹要趁小的時候拔，單字也是。",
-  "每座火山每天清一次，星球就會很安全。",
-  "你在玫瑰身上花的時間，讓玫瑰變得重要。單字也一樣。",
-  "星星會發亮，是因為上面有你記住的字。",
-  "點燈人每天準時點燈，你每天準時清火山。",
-  "沙漠會美，是因為某個地方藏著一口井。考場也是。",
-];
+function metFox() { return S.visited.includes("earth") }
+function waterHourNow() { return new Date().getHours() === S.settings.waterHour }
+
+/* Quotes from the book, translated by me from the French original (public domain); Chinese editions are not copied.
+   Each stop's quotes join the daily rotation only after the prince has been there, so the desert waits for Earth. */
+const QUOTES = {
+  b612: ["有一天，我看了四十四次夕陽。", "人在很難過的時候，會特別喜歡看夕陽。", "我的星球好小，只要把椅子挪幾步，就能再看一次夕陽。",
+    "這是紀律的問題：早上打理好自己，就要仔細打理自己的星球。", "猴麵包樹在長大以前，一開始也是小小的。", "火山清得乾淨，就會慢慢地、溫和地燃燒，不會爆發。",
+    "我每個星期都會清火山，連熄掉的那座也清。誰知道會發生什麼事呢。", "玫瑰說：「我才不怕老虎，但我怕風。你沒有屏風嗎？」", "玫瑰說：「晚上請把我放在玻璃罩底下。」"],
+  king: ["審判自己比審判別人難多了。能好好審判自己的人，才是真正有智慧的人。", "一個人能做到什麼，就要求他做什麼。權威首先要建立在合理之上。", "國王說：等條件合適的時候，我會命令太陽落下。"],
+  vain: ["愛慕虛榮的人，只聽得見讚美。", "對愛慕虛榮的人來說，其他人都是崇拜他的人。", "大人真的很奇怪。"],
+  drunk: ["「你為什麼喝酒？」「為了忘記。」「忘記什麼？」「忘記我很羞愧。」「羞愧什麼？」「羞愧我喝酒。」", "大人真的非常、非常奇怪。"],
+  biz: ["商人說：「我是個正經人，我不閒聊。」", "我有一朵花，我每天幫她澆水，這對她是有用的。可是你擁有星星，對星星有什麼用呢？"],
+  lamp: ["點燈人說：「命令就是命令。早安。」", "他是唯一一個我不覺得可笑的人，因為他在乎的是自己以外的事。", "在點燈人的星球上，一天可以看到一千四百四十次夕陽！"],
+  geo: ["地理學家說：「我們只記錄永遠不會改變的東西。」", "花是「短暫的」⋯⋯我的花是短暫的，而我把她一個人留在家裡了！", "去地球看看吧，它的名聲很好。"],
+  earth: ["沙漠之所以美麗，是因為某個地方藏著一口井。", "只有用心才看得清楚，真正重要的東西，眼睛是看不見的。", "你為你的玫瑰花費的時間，讓你的玫瑰變得那麼重要。",
+    "你永遠要對你馴養過的東西負責。", "如果你每天下午四點來，我從三點就會開始覺得幸福。", "星星很美，因為某個地方有一朵看不見的花。", "請你⋯⋯幫我畫一隻羊。"],
+};
+const PRINCE_TALK = {
+  b612: ["你好呀！", "今天也要清火山喔", "我的玫瑰在等我", "Bonjour!", "往右邊走走看？", "猴麵包樹要趁小拔掉", "你看，星星又多一顆了嗎？", "今天想看夕陽"],
+  king: ["國王說要等條件合適，才命令太陽下山"], vain: ["大人真奇怪"], drunk: ["複習就是為了不要忘記"],
+  biz: ["星星是拿來看的，不是拿來數的"], lamp: ["點燈人好準時"], geo: ["我的花是短暫的⋯⋯好想她"],
+  earth: ["狐狸說要每天同一個時間來", "好想喝井裡的水", "用心看才看得見"],
+};
+function unlockedStops() { return ["b612", ...STOPS.filter(st => st.id !== "b612" && S.visited.includes(st.id)).map(st => st.id)] }
+function dayQuote() {
+  const pool = unlockedStops().flatMap(k => QUOTES[k] || []), d = today();
+  let i = (d * 7919) % pool.length; if (pool.length > 1 && i === ((d - 1) * 7919) % pool.length) i = (i + 1) % pool.length;
+  return pool[i];
+}
 
 function dayNum(d = new Date()) { return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])) }
@@ -57,8 +78,14 @@ function toast(msg, ms = 2600) { const t = document.getElementById("toast"); t.t
 
 /* ---------- 進度存檔 ---------- */
 const LS = "b612.v2";
-function fresh() { return { v: 2, words: {}, today: null, sunsets: [], visited: [], foxDays: [], landing: null, settings: { perDay: 40, rate: 0.9, voice: "", sfx: true, foxHour: 21, music: true, musicVol: 0.5, musicSrc: "chip", musicName: "" }, custom: [], installHidden: false, updatedAt: 0 } }
-function load() { try { const r = localStorage.getItem(LS); if (r) { const o = JSON.parse(r); return Object.assign(fresh(), o, { settings: Object.assign(fresh().settings, o.settings) }) } } catch (e) { } return fresh() }
+function fresh() { return { v: 2, words: {}, today: null, sunsets: [], visited: [], foxDays: [], roseDays: [], shieldDay: null, landing: null, settings: { perDay: 40, rate: 0.9, voice: "", sfx: true, waterHour: 21, music: true, musicVol: 0.5, musicSrc: "chip", musicName: "" }, custom: [], installHidden: false, updatedAt: 0 } }
+function migrate(st) {
+  // Fox affinity from before the fox moved to Earth becomes rose affinity; the fox hour becomes the watering hour.
+  if (st.foxDays && st.foxDays.length) { st.roseDays = [...new Set([...(st.roseDays || []), ...st.foxDays])].sort((a, b) => a - b); st.foxDays = [] }
+  if (st.settings && st.settings.foxHour != null && st.settings.waterHour == null) st.settings.waterHour = st.settings.foxHour;
+  return st;
+}
+function load() { try { const r = localStorage.getItem(LS); if (r) { const o = migrate(JSON.parse(r)); return Object.assign(fresh(), o, { settings: Object.assign(fresh().settings, o.settings) }) } } catch (e) { } return fresh() }
 let S = load();
 function save() { S.updatedAt = Date.now(); try { localStorage.setItem(LS, JSON.stringify(S)) } catch (e) { toast("存檔失敗：瀏覽器不允許儲存資料，請關閉無痕模式。") } sbSchedulePush() }
 function exportCode() { return btoa(unescape(encodeURIComponent(JSON.stringify(S)))) }
@@ -70,6 +97,7 @@ function importCode(code) {
 // Sound settings belong to this device (its voices, its music file), so progress from elsewhere keeps them as they are here.
 function adoptState(o) {
   const local = S.settings, keep = ["music", "musicVol", "musicSrc", "musicName", "voice", "rate", "sfx"];
+  o = migrate(o);
   const settings = Object.assign(fresh().settings, o.settings);
   keep.forEach(k => settings[k] = local[k]);
   S = Object.assign(fresh(), o, { settings, installHidden: S.installHidden, lastBackup: S.lastBackup });
@@ -108,7 +136,7 @@ function mergeStates(a, b) {
   });
   out.words = words;
   const uni = (p, q) => [...new Set([...(p || []), ...(q || [])])].sort((m, n) => (m > n ? 1 : m < n ? -1 : 0));
-  out.sunsets = uni(a.sunsets, b.sunsets); out.foxDays = uni(a.foxDays, b.foxDays); out.visited = uni(a.visited, b.visited);
+  out.sunsets = uni(a.sunsets, b.sunsets); out.foxDays = []; out.roseDays = uni(a.roseDays, b.roseDays); out.shieldDay = a.shieldDay || b.shieldDay || null; out.visited = uni(a.visited, b.visited);
   const cust = {}; [...(a.custom || []), ...(b.custom || [])].forEach(c => { cust[c.w.toLowerCase()] = cust[c.w.toLowerCase()] || c }); out.custom = Object.values(cust);
   const ta = a.today, tb = b.today;
   if (ta && tb && ta.day === tb.day) {
@@ -120,7 +148,7 @@ function mergeStates(a, b) {
   out.updatedAt = Math.max(a.updatedAt || 0, b.updatedAt || 0);
   return out;
 }
-const syncKey = st => JSON.stringify([st.words, st.sunsets, st.foxDays, st.visited, st.custom, st.today]);
+const syncKey = st => JSON.stringify([st.words, st.sunsets, st.roseDays, st.visited, st.custom, st.today]);
 async function sbPull() {
   if (!SB.client || !SB.user || SB.busy || !sbSafeToSwap()) return;
   SB.busy = true; SB.state = "syncing";
@@ -128,7 +156,7 @@ async function sbPull() {
     const { data, error } = await SB.client.from("progress").select("state").eq("user_id", SB.user.id).maybeSingle();
     if (error) throw error;
     const remote = data && data.state;
-    const merged = remote ? mergeStates(S, remote) : S;
+    const merged = remote ? mergeStates(S, migrate(remote)) : S;
     const localChanged = syncKey(merged) !== syncKey(S), remoteChanged = !remote || syncKey(merged) !== syncKey(remote);
     if (localChanged && sbSafeToSwap()) {
       S = merged; byIdCache.clear();
@@ -193,7 +221,16 @@ function ensureToday() {
   S.today = { day: t, v1: pool.slice(0, half), v2: pool.slice(half, per), done: [false, false, false] };
   save();
 }
-function streak() { const set = new Set(S.sunsets); let d = today(); if (!set.has(d)) d--; let n = 0; while (set.has(d)) { n++; d-- } return n }
+function streak() {
+  // After 21 waterings the rose forgives one missed day: the first gap is bridged once, and remembered.
+  const set = new Set(S.sunsets); let d = today(); if (!set.has(d)) d--; let n = 0;
+  for (;;) {
+    if (set.has(d)) { n++; d--; continue }
+    const canShield = (S.roseDays || []).length >= 21 && n > 0 && set.has(d - 1) && (!S.shieldDay || S.shieldDay === d);
+    if (canShield) { if (!S.shieldDay) S.shieldDay = d; d--; continue }
+    return n;
+  }
+}
 function daysLeft() { return Math.max(0, EXAM - today()) }
 function currentDeck() { const w = ALL().find(w => !ws(w.id).seen); const id = w ? w.deck : null; const d = DECKS.find(d => d.id === id); return d ? d.title : (id ? "我的單字" : "全部遇見了") }
 
@@ -388,7 +425,7 @@ function blip(ok) {
 }
 
 /* ---------- 像素圖 ---------- */
-const PAL = { h: "#f2c14e", H: "#c9962e", s: "#f6d2b0", e: "#2a2440", g: "#4f9a62", G: "#3a7a4c", y: "#f7dd5a", b: "#3b2f4a", r: "#e0556e", R: "#a83a52", l: "#6cbf7a", L: "#3f8a50", t: "#7a5236", v: "#7a5568", V: "#553a4c", x: "#6d6a7c", X: "#4d4a5c", d: "#2c2236", o: "#ff8a3d", f: "#e8833a", F: "#fff1dc", k: "#2a2440", w: "#ffffff", c: "#c9e6ff", p: "#8a5cc2", P: "#5e3d8a", u: "#4a74c9", z: "#8f8c9e" };
+const PAL = { h: "#f2c14e", H: "#c9962e", s: "#f6d2b0", e: "#2a2440", g: "#4f9a62", G: "#3a7a4c", y: "#f7dd5a", b: "#3b2f4a", r: "#e0556e", R: "#a83a52", l: "#6cbf7a", L: "#3f8a50", t: "#7a5236", v: "#7a5568", V: "#553a4c", x: "#6d6a7c", X: "#4d4a5c", d: "#2c2236", o: "#ff8a3d", f: "#e8833a", F: "#fff1dc", k: "#2a2440", w: "#ffffff", c: "#c9e6ff", W: "#eceaf8", p: "#8a5cc2", P: "#5e3d8a", u: "#4a74c9", z: "#8f8c9e" };
 const SPR = {
   prince: ["...hhhh...", "..hhhhhh..", ".hhhhhhhh.", ".hHhhhhHh.", "..sesses..", "..ssssss..", ".yyyyyyy..", "..gggggyyy", ".gggggggg.", ".gggggggg.", "..gggggg..", "..gg..gg..", "..gg..gg..", "..bb..bb.."],
   prince2: ["...hhhh...", "..hhhhhh..", ".hhhhhhhh.", ".hHhhhhHh.", "..sesses..", "..ssssss..", ".yyyyyyy..", "..gggggyy.", ".ggggggggy", ".gggggggg.", "..gggggg..", "..gg..gg..", "..gg..gg..", "..bb..bb.."],
@@ -426,8 +463,18 @@ Object.assign(SPR, {
   lamp: [".kkk.", "kyyyk", ".kyk.", "..k..", "..k..", "..k..", "..k..", ".kkk."],
   globe: [".uuu.", "ulluu", "uuull", ".uuu.", "..t..", ".ttt."],
 });
+Object.assign(SPR, {
+  mystery: ["..kkk..", ".k...k.", ".....k.", "....k..", "...k...", ".......", "...k..."],
+  wheat: ["y.y.y.y", "yyyyyyy", ".y.y.y.", "..l.l..", ".l.l.l.", "lllllll"],
+  screen: ["ttttt", "tFtFt", "tFtFt", "tFtFt", "t.t.t", "t.t.t"],
+  roseBig: [".r.r.r.", "rrRrRrr", "rrrRrrr", ".rrrrr.", "...l...", ".ll.l..", "...ll..", "...l..."],
+  can: ["..xx..", "xxxxx.", "xxxx.x", "xxxx.."],
+  birdUp: ["W...W", ".W.W.", "..W.."],
+  birdDown: [".....", "WW.WW", "..W.."],
+});
+SPR.dome = SPR.roseDome.map(r => r.replace(/[rRl]/g, "."));   // the glass globe alone, to lower it over the rose
 const RESIDENT = { king: SPR.king, vain: SPR.vainman, drunk: SPR.drunkard, biz: SPR.businessman, lamp: SPR.lamplighter, geo: SPR.geographer, earth: SPR.fox };
-const GIFT_AT = { crown: 1.55, hat: -1.2, hourglass: 2.2, starjar: -1.95, lamp: -2.7, globe: 2.5, fox: 1.0 };
+const GIFT_AT = { crown: 1.55, hat: -1.2, hourglass: 2.2, starjar: -1.95, lamp: -2.7, globe: 2.5, wheat: 2.85, fox: 1.0 };
 const sprCache = new Map();
 function sprCanvas(rows, flip) {
   const key = rows.join("|") + (flip ? "<" : "");
@@ -498,18 +545,32 @@ function drawScene(cv, tick, opt) {
       for (let k = 0; k < 4; k++) { const p = (tick + k * 4) % 14; ctx.fillStyle = k % 2 ? "#8d8aa8" : "#b9b6cf"; ctx.fillRect(Math.round(x + Math.sin((p + k) / 3) * 2), Math.round(y - p), 2, 2) }
     }
   });
-  (opt.gifts || []).forEach(g => { if (g !== "fox") onPlanet(ctx, SPR[g], GIFT_AT[g] + phi) });
+  (opt.gifts || []).forEach(g => onPlanet(ctx, SPR[g], GIFT_AT[g] + phi));
   if (opt.fox) onPlanet(ctx, SPR.fox, GIFT_AT.fox + phi);
-  const st = opt.streak;
-  onPlanet(ctx, st >= 7 ? SPR.roseDome : st === 0 ? SPR.wilt : st < 3 ? SPR.bud : SPR.rose, PLACES.rose + phi);
-  // the prince always stands on top; side view while walking
+  // ash: a day with no volcano cleared leaves soot on the ground until the first volcano today
+  if (opt.ash) { const ra = seeded(5); ctx.fillStyle = "#57525f"; for (let i = 0; i < 40; i++) { const [x, y] = polar(PR - 1 - ra() * 6, ra() * Math.PI * 2 + phi); ctx.fillRect(Math.round(x), Math.round(y), 1 + (i % 2), 1) } }
+  // the rose: grows with the streak; a screen, thorns and (at night) the glass globe come from caring for her
+  const st = opt.streak, ra = PLACES.rose + phi, love = opt.love;
+  if (love >= 3) onPlanet(ctx, SPR.screen, ra + 0.3);
+  const rose = st === 0 ? SPR.wilt : st < 3 ? SPR.bud : st < 7 ? SPR.rose : SPR.roseBig;
+  onPlanet(ctx, love >= 14 && st > 0 ? rose.map((r, j) => j === rose.length - 3 ? r.replace(/\.l/, "Ll").replace(/l\./, "lL") : r) : rose, ra);
+  if (opt.dome != null) onPlanet(ctx, SPR.dome, ra, Math.round(opt.dome * 26));
+  // the prince always stands on top; side view while walking, facing the rose while watering
   const moving = walker.dragging || Math.abs(walker.vel) > 0.002;
-  let rows;
-  if (moving) rows = Math.floor(walker.dist / 0.09) % 2 ? SPR.walk2 : SPR.walk1;
+  let rows, flip = moving && walker.face < 0;
+  if (opt.water != null && opt.water > 0.35) { rows = SPR.walk1; flip = false }
+  else if (moving || (opt.water != null)) rows = Math.floor(walker.dist / 0.09) % 2 ? SPR.walk2 : SPR.walk1;
   else rows = sky === 3 ? SPR.princeHappy : (tick % 6 < 3 ? SPR.prince : SPR.prince2);
-  const c = sprCanvas(rows, moving && walker.face < 0);
+  const c = sprCanvas(rows, flip);
   const hop = opt.jump > 0 ? Math.round(Math.sin(opt.jump / 6 * Math.PI) * 4) : 0;
-  ctx.drawImage(c, PX - Math.floor(c.width / 2), PY - PR - c.height + 1 - hop);
+  const top = PY - PR - c.height + 1 - hop;
+  ctx.drawImage(c, PX - Math.floor(c.width / 2), top);
+  if (opt.water != null && opt.water > 0.35) {
+    const p = opt.water;
+    spr(ctx, SPR.can, PX + 4, top + 6);
+    if (p < 0.85) { ctx.fillStyle = "#8fd3ff"; for (let k = 0; k < 4; k++) { const f = ((p - 0.35) * 6 + k / 4) % 1; ctx.fillRect(PX + 10 + Math.round(f * 2), top + 8 + Math.round(f * 9), 1, 2) } }
+    if (p > 0.7) { const [hx, hy] = polar(PR + 12 + (p - 0.7) * 30, ra); ctx.fillStyle = "#ff7a9a"; ctx.fillRect(Math.round(hx) - 1, Math.round(hy), 1, 1); ctx.fillRect(Math.round(hx) + 1, Math.round(hy), 1, 1); ctx.fillRect(Math.round(hx) - 1, Math.round(hy) + 1, 3, 1); ctx.fillRect(Math.round(hx), Math.round(hy) + 2, 1, 1) }
+  }
 }
 function drawIcon(cv, rows, scale) { const ctx = cv.getContext("2d"); ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, cv.width, cv.height); spr(ctx, rows, Math.floor((cv.width - rows[0].length * scale) / 2), Math.floor((cv.height - rows.length * scale) / 2), scale) }
 function drawJourney(cv, frac, tick) {
@@ -542,12 +603,12 @@ function drawVisit(cv, stop, tick) {
   else {
     at(RESIDENT[stop.id], 0.18);
     at(tick % 6 < 3 ? SPR.walk1 : SPR.walk2, -0.42);
-    if (stop.gift && stop.gift !== "fox") at(SPR[stop.gift], 0.85);
+    if (stop.gift) at(SPR[stop.gift], 0.85);
   }
 }
 
 /* The prince talks in chiptune babble, not the word-reading voice. */
-const PRINCE_LINES = ["你好呀！", "今天也要清火山喔", "我的玫瑰在等我", "Bonjour!", "你看，星星又多一顆了", "往右邊走走看？", "猴麵包樹要趁小拔掉", "我們一起去地球吧", "嘿嘿", "今天想看夕陽"];
+const ROSE_TALK = ["我才不怕老虎呢，我有四根刺。", "這裡好冷⋯⋯晚上記得幫我蓋玻璃罩。", "你今天有好好背單字嗎？", "我可是全宇宙獨一無二的玫瑰。", "有風！你沒有屏風嗎？", "⋯⋯謝謝你今天來看我。"];
 function babble(n) {
   if (!S.settings.sfx) return;
   whenAudio(ac => {
@@ -561,14 +622,16 @@ function babble(n) {
     }
   });
 }
-function princeTalk(bubble) {
-  const line = PRINCE_LINES[Math.floor(Math.random() * PRINCE_LINES.length)];
-  bubble.textContent = line; bubble.hidden = false; jump = 6; babble(line.length);
+function princeTalk(bubble, who) {
+  const pool = who === "rose" ? ROSE_TALK : unlockedStops().flatMap(k => PRINCE_TALK[k] || []);
+  const line = pool[Math.floor(Math.random() * pool.length)];
+  bubble.textContent = (who === "rose" ? "玫瑰：" : "") + line; bubble.hidden = false; if (who !== "rose") jump = 6; babble(line.length);
   clearTimeout(princeTalk.t); princeTalk.t = setTimeout(() => bubble.hidden = true, 2200);
 }
+let lastTap = { x: 0, y: 0 };
 function bindWalk(cv, bubble) {
   let sx = 0, lx = 0, st = 0, moved = 0;
-  cv.addEventListener("pointerdown", e => { walker.dragging = true; sx = lx = e.clientX; st = performance.now(); moved = 0; cv.setPointerCapture?.(e.pointerId) });
+  cv.addEventListener("pointerdown", e => { lastTap = { x: e.clientX, y: e.clientY }; walker.dragging = true; sx = lx = e.clientX; st = performance.now(); moved = 0; cv.setPointerCapture?.(e.pointerId) });
   cv.addEventListener("pointermove", e => {
     if (!walker.dragging) return;
     const dx = e.clientX - lx; lx = e.clientX; moved += Math.abs(dx);
@@ -578,7 +641,13 @@ function bindWalk(cv, bubble) {
   });
   const end = () => {
     if (!walker.dragging) return; walker.dragging = false;
-    if (moved < 6 && performance.now() - st < 400) { walker.vel = 0; princeTalk(bubble) }
+    if (moved < 6 && performance.now() - st < 400) {
+      walker.vel = 0;
+      // once she has warmed up to you (7 waterings), tapping near the rose lets her speak
+      const r = cv.getBoundingClientRect(), [rx, ry] = polar(PR, PLACES.rose + walker.phi);
+      const near = Math.hypot((lastTap.x - r.left) / r.width * W - rx, (lastTap.y - r.top) / r.height * H - ry) < 14;
+      princeTalk(bubble, near && S.roseDays.length >= 7 && Math.cos(PLACES.rose + walker.phi) > -0.2 ? "rose" : "prince");
+    }
   };
   cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
   cv.addEventListener("keydown", e => {
@@ -595,19 +664,31 @@ function render() {
   cancelAnimationFrame(anim); anim = null;
   ensureToday();
   setTimeout(musicSync, 0);
-  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand })[view]();
+  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly })[view]();
 }
 function skyStage() { return S.today.done.filter(Boolean).length }
+const anims = { water: null, dome: null };
+// Soot from a day with no volcano cleared stays until the first volcano of today is cleared.
+function ashToday() { const t = today(); return S.sunsets.length > 0 && Math.min(...S.sunsets) < t - 1 && !S.sunsets.includes(t - 1) && !S.today.done.some(Boolean) }
+function canWater() { return waterHourNow() && S.today.done.some(Boolean) && !S.roseDays.includes(today()) }
 function sceneOpts(sky) {
   const t = today();
   const gifts = STOPS.filter(st => st.gift && S.visited.includes(st.id)).map(st => st.gift);
-  return { sky, jump, gifts, fox: gifts.includes("fox") || foxHourNow(), stars: stars(), done: S.today.done, streak: streak(), baobabs: dueWords().map(w => t - ws(w.id).due).sort((a, b) => b - a) };
+  const p = anims.water ? Math.min(1, (performance.now() - anims.water.t0) / 3200) : null;
+  const d = anims.dome ? Math.max(0, 1 - (performance.now() - anims.dome.t0) / 1800) : (sky === 3 ? 0 : null);
+  return { sky, jump, gifts, fox: metFox(), ash: ashToday(), love: S.roseDays.length, water: p, dome: d, stars: stars(), done: S.today.done, streak: streak(), baobabs: dueWords().map(w => t - ws(w.id).due).sort((a, b) => b - a) };
 }
 function startAnim(cv, sunset, journey) {
   let last = 0; const total = ALL().length || 1;
   const frame = () => { drawScene(cv, tick, sceneOpts(sunset)); if (journey) drawJourney(journey, Math.min(1, seenCount() / (LEG * (STOPS.length - 1))), tick) };
   const loop = ts => {
-    const moving = walker.dragging || Math.abs(walker.vel) > 0.002;
+    if (anims.water) {   // walk the rose round to just right of the prince, then pour
+      const p = (performance.now() - anims.water.t0) / 3200, target = 0.45 - PLACES.rose;
+      if (p < 0.35) { const k = p / 0.35; walker.phi = anims.water.from + (target - anims.water.from) * k; walker.dist += 0.02; walker.face = 1 }
+      if (p >= 1) { const done = anims.water.done; anims.water = null; done() }
+    }
+    if (anims.dome && performance.now() - anims.dome.t0 > 1900) anims.dome = null;
+    const moving = walker.dragging || Math.abs(walker.vel) > 0.002 || anims.water || anims.dome;
     if (!walker.dragging && moving) { walker.phi += walker.vel; walker.dist += Math.abs(walker.vel); walker.vel *= 0.93 }
     else if (!walker.dragging) walker.vel = 0;
     if (ts - last > 125) { tick++; if (jump > 0) jump--; last = ts; frame() }
@@ -637,10 +718,11 @@ function renderHome() {
     { t: "活火山 · 第二座", s: T.v2.length ? `新單字 ${T.v2.length} 個 · 約 5 分鐘` : "新單字都遇見過了，改成隨機複習", lock: !T.done[0] },
     { t: "死火山", s: due ? `複習到期單字 ${Math.min(due, 30)} 個` : "今天學過的字再考一次", lock: !anySeen },
   ];
-  const fh = S.settings.foxHour, foxNow = foxHourNow(), nx = nextStop();
-  const line = allDone ? "三座火山都清好了，今天的夕陽已經落下，滿天星星。明天見！"
-    : foxNow ? `狐狸來了！現在是狐狸時間（${fh}:00–${fh}:59），這時候清火山牠會很開心。`
-    : LINES[today() % LINES.length];
+  const wh = S.settings.waterHour, nx = nextStop(), water = canWater();
+  const line = ashToday() ? "昨天火山沒有清，星球上積了一層煙灰。清完第一座火山就會乾淨。"
+    : water ? `現在是澆水時間（${wh}:00–${wh}:59），去幫玫瑰澆水吧。`
+    : allDone ? "三座火山都清好了，玫瑰蓋上了玻璃罩，晚安。"
+    : dayQuote();
   const showInstall = !isStandalone() && !S.installHidden;
   app.innerHTML = `
   <header class="top">
@@ -663,9 +745,10 @@ function renderHome() {
     <span class="chip"><i style="background:var(--gold)"></i>點亮星星<b>${nStars}</b></span>
     <span class="chip"><i style="background:var(--leaf)"></i>猴麵包樹<b>${due}</b></span>
     <span class="chip"><i style="background:var(--ember)"></i>看過夕陽<b>${S.sunsets.length} 次</b></span>
-    <span class="chip"><i style="background:#e8833a"></i>狐狸好感<b>${S.foxDays.length}</b></span>
+    <span class="chip"><i style="background:#ff8fab"></i>玫瑰好感<b>${S.roseDays.length}</b></span>
     <span class="chip"><i style="background:#9b72cf"></i>紀念物<b>${S.visited.length} / 7</b></span>
   </div>
+  ${water ? `<button class="btn gold center" id="waterBtn">💧 幫玫瑰澆水</button>` : ""}
   <div class="list">
     ${vols.map((v, i) => `<button class="btn vol" data-vol="${i}" ${v.lock || T.done[i] ? "disabled" : ""}>
       <canvas width="24" height="14" style="width:48px;height:28px" data-icon="${i}"></canvas>
@@ -700,6 +783,17 @@ function renderHome() {
   document.getElementById("journeyBtn").onclick = () => go("planets");
   document.getElementById("mbtn").onclick = () => { S.settings.music = !S.settings.music; save(); unlockAudio(); musicSync(); toast(S.settings.music ? "背景音樂開啟" : "背景音樂關閉", 1400) };
   bindWalk(cv, document.getElementById("bubble"));
+  const wb = document.getElementById("waterBtn");
+  if (wb) wb.onclick = () => {
+    if (anims.water) return; wb.disabled = true; window.scrollTo({ top: 0, behavior: "smooth" });
+    anims.water = { t0: performance.now(), from: walker.phi, done: () => {
+      if (!S.roseDays.includes(today())) S.roseDays.push(today());
+      save(); const n = S.roseDays.length;
+      const gift = n === 3 ? "玫瑰旁邊多了一面屏風！" : n === 7 ? "玫瑰開始會說話了，點她看看！" : n === 14 ? "玫瑰長出了四根刺！" : n === 21 ? "玫瑰願意原諒你一次沒回來！" : "";
+      toast(`玫瑰好感 +1（共 ${n}）${gift ? "　" + gift : ""}`, 3200); renderHome();
+    } };
+    babble(5);
+  };
   app.querySelectorAll("[data-icon]").forEach(c => { const i = +c.dataset.icon; drawIcon(c, i === 3 ? SPR.tree : i === 2 ? SPR.dead : SPR.volHot, 2) });
   app.querySelectorAll("[data-vol]").forEach(b => b.onclick = () => startSession(+b.dataset.vol));
   app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
@@ -838,6 +932,7 @@ function answer(i) {
    <article class="card enter">
      <div class="row"><button class="word" id="w2" lang="en" style="font-size:28px">${esc(w.w)}</button><button class="speak" id="say2" aria-label="播放發音">${speakerSvg()}</button></div>
      <span class="pos">${esc(w.pos)}　<span style="font-family:var(--font-zh);color:var(--ink)">${esc(w.zh)}</span></span>
+     ${(() => { const c = q.opts[i]; return c && c.id !== w.id ? `<p class="chosen">你選的：<span lang="en">${esc(c.w)}</span> <span class="pos">${esc(c.pos)}</span> ＝ ${esc(c.zh)}</p>` : "" })()}
      ${exHtml(w)}
      ${showHook ? hookHtml(w, true) : ""}
      ${w.tip ? `<div class="tip"><span class="lab">記憶小技巧</span>${esc(w.tip)}</div>` : ""}
@@ -852,9 +947,9 @@ function answer(i) {
 }
 function exHtml(w) { return w.ex ? `<div class="exrow"><p class="ex" lang="en">${esc(w.ex)}</p><button class="speak sm" data-say-ex="${esc(w.id)}" aria-label="播放例句">${speakerSvg()}<span>句子</span></button></div><p class="exzh">${esc(w.exZh)}</p>` : "" }
 function bindEx(root) { root.querySelectorAll("[data-say-ex]").forEach(b => b.onclick = e => { e.stopPropagation(); const w = byId(b.dataset.sayEx); speak(w.ex, 0.92) }) }
-let foxImg = null;
-function foxSrc() { if (!foxImg) { const c = document.createElement("canvas"); c.width = 11; c.height = 8; spr(c.getContext("2d"), SPR.fox, 0, 0); foxImg = c.toDataURL() } return foxImg }
-function hookHtml(w, coach) { const h = w.hook; return `<div class="hook">${coach ? `<div class="coach"><img src="${foxSrc()}" alt="" width="33" height="24"><span>狐狸：「這個字好像很難馴養。我陪你，用這句來記。」</span></div>` : ""}<span class="lab">記憶句 · 頑固單字解鎖</span>${h.q ? `<p class="ex" lang="en">“${esc(h.q)}”</p><span class="note" lang="en">— ${esc(h.src)}${h.zh ? `（${esc(h.zh)}）` : ""}</span>` : `<span class="src" lang="en">${esc(h.src)}</span>${h.zh ? `<span class="note">${esc(h.zh)}</span>` : ""}`}<span>${esc(h.note)}</span></div>` }
+const imgCache = {};
+function sprSrc(name) { if (!imgCache[name]) imgCache[name] = sprCanvas(SPR[name]).toDataURL(); return imgCache[name] }
+function hookHtml(w, coach) { const h = w.hook; return `<div class="hook">${coach ? (metFox() ? `<div class="coach"><img src="${sprSrc("fox")}" alt="" width="33" height="24"><span>狐狸：「這個字好像很難馴養。我陪你，用這句來記。」</span></div>` : `<div class="coach"><img src="${sprSrc("prince")}" alt="" width="20" height="28"><span>小王子：「這個字好難記⋯⋯我陪你，用這句來記住它。」</span></div>`) : ""}<span class="lab">記憶句 · 頑固單字解鎖</span>${h.q ? `<p class="ex" lang="en">“${esc(h.q)}”</p><span class="note" lang="en">— ${esc(h.src)}${h.zh ? `（${esc(h.zh)}）` : ""}</span>` : `<span class="src" lang="en">${esc(h.src)}</span>${h.zh ? `<span class="note">${esc(h.zh)}</span>` : ""}`}<span>${esc(h.note)}</span></div>` }
 function finishSession() {
   const T = S.today, t = today();
   if (SES.kind < 3) T.done[SES.kind] = true;
@@ -862,10 +957,10 @@ function finishSession() {
   const firstSunset = !S.sunsets.includes(t);
   if (firstSunset) S.sunsets.push(t);
   T.stars = (T.stars || 0) + SES.newStars;
-  const fox = foxHourNow() && !S.foxDays.includes(t);
-  if (fox) S.foxDays.push(t);
+  const stage = skyStage(), nightNow = stage === 3 && !T.domed;
+  if (nightNow) T.domed = true;   // the glass globe goes on once, the moment the last volcano is cleared
   save();
-  lastResult = { kind: SES.kind, right: SES.right, wrong: SES.wrong, newStars: SES.newStars, best: SES.best, firstSunset, n: S.sunsets.length, stage: skyStage(), dayStars: T.stars, fox };
+  lastResult = { kind: SES.kind, right: SES.right, wrong: SES.wrong, newStars: SES.newStars, best: SES.best, firstSunset, n: S.sunsets.length, stage, dayStars: T.stars, nightNow };
   SES = null; go("result");
 }
 function renderResult() {
@@ -877,9 +972,13 @@ function renderResult() {
   else if (stage === 3) { big = "今天的夕陽落下了"; note = `三座火山都清好了${r.dayStars ? `，今天點亮了 ${r.dayStars} 顆新星星` : "，今晚的星空屬於你"}。離考試還有 ${daysLeft()} 天。` }
   else if (r.firstSunset) { big = `第 ${r.n} 次夕陽`; note = `小王子曾經在一天裡看了 44 次夕陽。離考試還有 ${daysLeft()} 天。` }
   else { big = "夕陽更低了"; note = "今天還剩一座火山，清完就能看到今晚的星空。" }
-  const foxLine = r.fox ? `你準時在狐狸時間來了！狐狸好感 +1（共 ${S.foxDays.length}）。`
+  // Before Earth the prince himself talks to you; after meeting the fox, the fox does.
+  const fox = metFox(), who = fox ? "狐狸" : "小王子";
+  const talk = r.nightNow ? "晚安，玫瑰。（幫她蓋上了玻璃罩）"
     : stage === 3 ? "晚安。你已經把今天的 B612 照顧得很好。"
-    : r.wrong ? "答錯的字別擔心，明天它們會再回來找你。" : "全部答對！你最好每天在同一個時間來。";
+    : canWater() ? `現在是澆水時間，回 B612 幫玫瑰澆水吧。`
+    : r.wrong ? "答錯的字別擔心，明天它們會再回來找你。"
+    : fox ? "全部答對！你最好每天在同一個時間來。" : "全部答對！玫瑰一定會很高興。";
   const pend = pendingLanding();
   app.innerHTML = `
   <canvas class="scene" id="scene" width="${W}" height="${H}" role="img" aria-label="${stage === 3 ? "夕陽落下後的星空" : "B612 上的夕陽"}"></canvas>
@@ -894,13 +993,14 @@ function renderResult() {
   </div>
   <div class="card" style="flex-direction:row;align-items:center;gap:12px">
     <canvas width="24" height="18" style="width:56px;height:42px;flex:none" id="fox"></canvas>
-    <p style="font-size:14px">狐狸說：${esc(foxLine)}${r.wrong && stage < 3 ? `（${r.wrong} 個字明天再見）` : ""}</p>
+    <p style="font-size:14px">${who}說：${esc(talk)}${r.wrong && stage < 3 ? `（${r.wrong} 個字明天再見）` : ""}</p>
   </div>
   ${pend ? `<p class="note center">小王子的旅程走到了新的星球⋯⋯</p>` : ""}
   <button class="btn gold center" id="home">${pend ? "出發，前往新的星球" : "回到 B612"}</button>`;
+  if (r.nightNow) { anims.dome = { t0: performance.now() + 500 }; r.nightNow = false }
   startAnim(document.getElementById("scene"), stage);
-  drawIcon(document.getElementById("fox"), SPR.fox, 2);
-  document.getElementById("home").onclick = () => { if (pend) { S.landing = pend; save(); go("land") } else go("home") };
+  drawIcon(document.getElementById("fox"), fox ? SPR.fox : SPR.prince, fox ? 2 : 1);
+  document.getElementById("home").onclick = () => { if (pend) { S.landing = pend; save(); fly(pend, "go") } else go("home") };
 }
 
 /* ---------- 星球之旅 ---------- */
@@ -915,14 +1015,58 @@ function renderPlanets() {
       const state = i === 0 ? "你的家" : visited ? "已拜訪" : reached ? "可以登陸了" : i === done + 1 ? `還差 ${i * LEG - seen} 字` : `第 ${i * LEG} 字抵達`;
       return `<button class="btn vol" data-stop="${i}" ${reached ? "" : "disabled"}>
         <canvas width="16" height="14" style="width:48px;height:42px" data-res="${i}"></canvas>
-        <span><span class="t">${esc(st.name)}</span><br><span class="s">${i === 0 ? "火山、玫瑰和你點亮的星星" : visited ? "紀念物：" + esc(st.giftName) : "居民：" + esc(st.who)}</span></span>
+        <span><span class="t">${esc(st.name)}</span><br><span class="s">${i === 0 ? "火山、玫瑰和你點亮的星星" : visited ? "紀念物：" + esc(st.giftName) : reached ? "居民：" + esc(st.who) : "居民：抵達後揭曉"}</span></span>
         <span class="tag ${visited ? "clean" : reached ? "smoke" : "lock"}">${state}</span></button>`;
     }).join("")}
   </div>`;
   document.getElementById("back").onclick = () => go("home");
-  app.querySelectorAll("[data-res]").forEach(c => { const st = STOPS[+c.dataset.res]; drawIcon(c, st.id === "b612" ? SPR.prince : RESIDENT[st.id], 1) });
-  app.querySelectorAll("[data-stop]").forEach(b => b.onclick = () => { const st = STOPS[+b.dataset.stop]; if (st.id === "b612") { go("home"); return } S.landing = st.id; save(); go("land") });
+  app.querySelectorAll("[data-res]").forEach(c => { const i = +c.dataset.res, st = STOPS[i]; drawIcon(c, st.id === "b612" ? SPR.prince : i <= done ? RESIDENT[st.id] : SPR.mystery, 1) });
+  app.querySelectorAll("[data-stop]").forEach(b => b.onclick = () => { const st = STOPS[+b.dataset.stop]; if (st.id === "b612") { go("home"); return } S.landing = st.id; save(); fly(st.id, "go") });
 }
+/* ---------- 候鳥飛行 ----------
+   As in the book, the prince leaves his planet holding on to a flock of migrating birds. */
+let FLY = null;
+function fly(stopId, dir) { FLY = { stop: STOPS.find(x => x.id === stopId), dir, t0: performance.now() }; go("fly") }
+function disc(ctx, cx, cy, r, col) {
+  cx = Math.round(cx); cy = Math.round(cy); r = Math.round(r);
+  for (let y = -r - 1; y <= r + 1; y++) { const hw = Math.floor(Math.sqrt(Math.max(0, (r + 1) * (r + 1) - y * y))); ctx.fillStyle = "#1a1430"; ctx.fillRect(cx - hw, cy + y, hw * 2 + 1, 1) }
+  for (let y = -r; y <= r; y++) { const hw = Math.floor(Math.sqrt(Math.max(0, r * r - y * y))); for (let x = -hw; x <= hw; x++) { const d = Math.hypot(x + r * .45, y + r * .45) / Math.max(1, r); ctx.fillStyle = d > 1.2 ? shadeHex(col, .62) : d > .7 ? shadeHex(col, .82) : col; ctx.fillRect(cx + x, cy + y, 1, 1) } }
+}
+function drawFly(cv, st, back, p, tk) {
+  const ctx = cv.getContext("2d"); ctx.imageSmoothingEnabled = false;
+  const bands = ["#0d1129", "#11163a", "#151b45", "#1a2150", "#20285c", "#262f68"], bh = Math.ceil(H / bands.length);
+  bands.forEach((c, b) => { ctx.fillStyle = c; ctx.fillRect(0, b * bh, W, bh) });
+  const r1 = seeded(3);
+  for (let i = 0; i < 60; i++) { const x = ((r1() * W - p * 50 * (1 + i % 3)) % W + W) % W, y = r1() * H; ctx.fillStyle = (tk + i) % 9 ? "rgba(200,205,255,.5)" : "#fff"; ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1) }
+  const home = "#c49a68", from = back ? st.col : home, to = back ? home : st.col;
+  disc(ctx, 16 - p * 40, 74, 18 - p * 8, from);
+  disc(ctx, W + 14 - p * 40, 60, 5 + p * 14, to);
+  const x = Math.round(14 + p * (W - 40)), y = Math.round(62 - Math.sin(p * Math.PI) * 18);
+  const birds = [[-10, -22], [-1, -27], [8, -23], [16, -28], [-6, -33], [4, -36], [13, -38]];
+  ctx.fillStyle = "rgba(220,215,240,.45)";
+  birds.forEach(([bx, by], i) => { if (i % 2) return; const hx = x + 5, hy = y + 6, tx = x + bx + 2, ty = y + by + 3, n = Math.max(Math.abs(tx - hx), Math.abs(ty - hy)); for (let k = 0; k <= n; k += 3) ctx.fillRect(Math.round(hx + (tx - hx) * k / n), Math.round(hy + (ty - hy) * k / n), 1, 1) });
+  birds.forEach(([bx, by], i) => spr(ctx, (tk + i) % 4 < 2 ? SPR.birdUp : SPR.birdDown, x + bx, y + by + ((tk + i) % 4 < 2 ? 0 : 1)));
+  spr(ctx, tk % 6 < 3 ? SPR.prince : SPR.prince2, x, y);
+}
+function renderFly() {
+  const st = FLY.stop, back = FLY.dir === "back";
+  app.innerHTML = `
+  <canvas class="scene" id="flyc" width="${W}" height="${H}" role="img" aria-label="${back ? "候鳥帶著小王子飛回 B612" : "候鳥帶著小王子飛往" + esc(st.name)}"></canvas>
+  <p class="line">${back ? "候鳥帶著小王子飛回 B612⋯⋯" : `小王子抓著一群候鳥，飛向${esc(st.name)}⋯⋯`}</p>
+  <p class="note center">點一下畫面可以跳過</p>`;
+  const cv = document.getElementById("flyc"); let done = false;
+  const finish = () => {
+    if (done) return; done = true; cancelAnimationFrame(anim); anim = null;
+    if (!back) { go("land"); return }
+    const more = pendingLanding();
+    if (more) { S.landing = more; save(); fly(more, "go") } else go("home");
+  };
+  cv.onclick = finish;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches, DUR = reduce ? 600 : 3200;
+  const loop = () => { const p = Math.min(1, (performance.now() - FLY.t0) / DUR); drawFly(cv, st, back, p, Math.floor(performance.now() / 120)); if (p >= 1) { finish(); return } anim = requestAnimationFrame(loop) };
+  anim = requestAnimationFrame(loop); babble(4);
+}
+
 function renderLand() {
   const st = STOPS.find(x => x.id === S.landing) || STOPS[1];
   const first = !S.visited.includes(st.id);
@@ -940,13 +1084,13 @@ function renderLand() {
   </button>
   <div class="card gift" id="gift" hidden>
     <canvas width="12" height="10" style="width:48px;height:40px;flex:none" id="giftIcon"></canvas>
-    <span><span class="lab">${first ? "得到紀念物" : "你的紀念物"}</span><br>${esc(st.giftName)}<br><span class="note">${st.gift === "fox" ? "狐狸會搬到 B612 跟你住在一起。" : "它會擺在你的 B612 上，繞著星球走就看得到。"}</span></span>
+    <span><span class="lab">${first ? "得到紀念物" : "你的紀念物"}</span><br>${esc(st.giftName)}<br><span class="note">${st.id === "earth" ? "麥田會種在你的 B612 上，狐狸也會搬來跟你住。" : "它會擺在你的 B612 上，繞著星球走就看得到。"}</span></span>
   </div>
   <button class="btn gold center" id="fly" hidden>${first ? "收下紀念物，飛回 B612" : "飛回 B612"}</button>`;
   const cv = document.getElementById("visit");
   let last = 0; const loop = ts => { if (ts - last > 140) { tick++; last = ts; drawVisit(cv, st, tick) } anim = requestAnimationFrame(loop) };
   drawVisit(cv, st, tick); anim = requestAnimationFrame(loop);
-  drawIcon(document.getElementById("giftIcon"), SPR[st.gift] || SPR.fox, st.gift === "fox" ? 1 : 2);
+  drawIcon(document.getElementById("giftIcon"), SPR[st.gift], 2);
   babble(st.lines[0].length);
   const showEnd = () => { document.getElementById("gift").hidden = false; document.getElementById("fly").hidden = false; document.getElementById("dhint").textContent = "" };
   document.getElementById("talk").onclick = () => {
@@ -957,8 +1101,7 @@ function renderLand() {
   document.getElementById("fly").onclick = () => {
     if (first) S.visited.push(st.id);
     S.landing = null; save();
-    const more = pendingLanding();
-    if (more) { S.landing = more; save(); go("land") } else go("home");
+    fly(st.id, "back");
   };
 }
 
@@ -968,6 +1111,11 @@ function renderCards() {
   const list = ALL().filter(w => colFilter === "all" || status(w.id)[0] === colFilter);
   app.innerHTML = `
   <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到星球">✕</button><h2 style="font-size:18px">星空圖鑑 <span class="note">${stars()} 顆已點亮 · 共 ${ALL().length} 字</span></h2></div>
+  <details class="help"><summary>標籤和格子是什麼意思？</summary>
+    <p><b>5 格馴養程度</b>：答對一次多一格，下次複習間隔變長。1 格＝剛學會（隔天複習）· 2 格＝隔天還記得（3 天後）· 3 格＝3 天後還記得（7 天後）· 4 格＝<b>點亮星星</b>（14 天後）· 5 格＝完全馴養（30 天後）。答錯一次就歸零，隔天重來。</p>
+    <p><b>還沒遇見</b>：還沒學到。<b>馴養中</b>：學過了，還沒到複習日。<b>猴麵包樹</b>：今天到期，該複習了（拖超過 2 天會長成大樹）。<b>頑固單字</b>：累計答錯 3 次以上、還沒點亮。<b>已點亮</b>：到達第 4 格，變成 B612 夜空的一顆星。</p>
+    <p>累計答錯 2 次，會解鎖這個字的電影或台詞記憶句。</p>
+  </details>
   <div class="tabs">${filters.map(([k, n]) => `<button class="btn ${colFilter === k ? "on" : ""}" data-f="${k}">${n}</button>`).join("")}</div>
   <div class="list">
     ${list.length ? list.map(w => {
@@ -996,9 +1144,10 @@ function renderSettings() {
     <p class="note">書本每個 Day 有 40 字。設 40 就是一天讀完一個 Day，30 天讀完整本，最後兩週專心複習。</p>
   </section>
   <section class="sect">
-    <h3>狐狸時間</h3>
-    <label for="foxh">每天固定回來的時間（這個小時內清火山，狐狸會出現並增加好感）
-      <select id="foxh">${Array.from({ length: 18 }, (_, i) => i + 6).map(h => `<option value="${h}" ${st.foxHour === h ? "selected" : ""}>${h}:00 – ${h}:59</option>`).join("")}</select></label>
+    <h3>澆水時間</h3>
+    <label for="foxh">每天固定幫玫瑰澆水的時間（這個小時內，清過一座火山就能澆水，玫瑰好感 +1）
+      <select id="foxh">${Array.from({ length: 18 }, (_, i) => i + 6).map(h => `<option value="${h}" ${st.waterHour === h ? "selected" : ""}>${h}:00 – ${h}:59</option>`).join("")}</select></label>
+    <p class="note">玫瑰好感 3：屏風 · 7：玫瑰會說話 · 14：四根刺 · 21：原諒你一次沒回來（連續天數不中斷）</p>
   </section>
   <section class="sect">
     <h3>背景音樂</h3>
@@ -1124,7 +1273,7 @@ function renderSettings() {
     BGM.blob = null; if (BGM.customUrl) { URL.revokeObjectURL(BGM.customUrl); BGM.customUrl = null }
     st.musicName = ""; st.musicSrc = "chip"; save(); renderSettings(); musicSync();
   };
-  $("foxh").onchange = e => { st.foxHour = +e.target.value; save(); toast(`狐狸會在 ${st.foxHour}:00 等你`) };
+  $("foxh").onchange = e => { st.waterHour = +e.target.value; save(); toast(`玫瑰會在 ${st.waterHour}:00 等你澆水`) };
   $("per").onchange = e => { st.perDay = +e.target.value; save(); toast("明天開始，每天 " + st.perDay + " 個新字") };
   $("voice").onchange = e => { st.voice = e.target.value; save(); speak("negotiate") };
   $("rate").oninput = e => { st.rate = +e.target.value; $("rateV").textContent = st.rate.toFixed(2) + "x" };
