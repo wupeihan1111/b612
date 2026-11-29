@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-29 · 候鳥與玫瑰版 3";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-29 · 旅程虛實線版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -579,12 +579,21 @@ function drawJourney(cv, frac, tick) {
   // one continuous track: dim for the road ahead, and the walked part blends from planet colour to planet colour
   const sx = i => 8 + Math.round(i * 112 / (STOPS.length - 1)), mx = 8 + Math.round(Math.min(1, frac) * 112);
   const mix = (a, b, k) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16); const c = [16, 8, 0].map(sh => Math.round(((pa >> sh) & 255) * (1 - k) + ((pb >> sh) & 255) * k)); return `rgb(${c.join(",")})` };
-  // leave a one-pixel gap around each stop so the stops read as little square stars, not part of the line
-  const nearStop = x => STOPS.some((p, i) => Math.abs(x - sx(i)) <= (i === 7 ? 4 : 3));
-  for (let x = 8; x <= 120; x++) {
-    if (nearStop(x)) continue;
+  // Each stretch between two stops is drawn on its own, so the gaps beside every stop are equal:
+  // the walked part is a solid line blending between the two planet colours, the road ahead is evenly spaced dots.
+  for (let i = 0; i < STOPS.length - 1; i++) {
+    const a = sx(i) + 4, b = sx(i + 1) - (i + 1 === STOPS.length - 1 ? 5 : 4), len = b - a;
+    const n = Math.floor(len / 3) + 1, off = Math.floor((len - (n - 1) * 3) / 2);
+    for (let x = a; x <= b; x++) {
+      const k = (x - sx(i)) / (sx(i + 1) - sx(i));
+      if (x <= mx) continue;   // walked part is drawn below, right up against the stops
+      else if ((x - a - off) % 3 === 0 && x - a >= off) { ctx.fillStyle = "#39427a"; ctx.fillRect(x, 19, 1, 1) }
+    }
+  }
+  // walked road: one unbroken line touching each stop, from B612 to wherever the prince is now
+  for (let x = sx(0) + 3; x <= Math.min(mx, sx(STOPS.length - 1) - 4); x++) {
     const f = (x - 8) / 112 * (STOPS.length - 1), i = Math.min(STOPS.length - 2, Math.floor(f));
-    ctx.fillStyle = x <= mx ? mix(STOPS[i].col, STOPS[i + 1].col, f - i) : "#39427a"; ctx.fillRect(x, 19, 1, 1);
+    ctx.fillStyle = mix(STOPS[i].col, STOPS[i + 1].col, f - i); ctx.fillRect(x, 19, 1, 1);
   }
   STOPS.forEach((p, i) => {
     const x = sx(i), r = i === 7 ? 3 : 2;
