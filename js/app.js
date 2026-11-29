@@ -224,7 +224,9 @@ function ensureToday() {
     // Units may have been added since this morning: refill any volcano not cleared yet, from the current unit.
     const T = S.today;
     const v1 = T.done[0] ? T.v1 : splitPool(unitPool())[0];
-    const v2 = T.done[1] ? T.v2 : T.done[0] ? (oneUnitADay() ? unitPool(v1) : unitPool(v1).slice(0, per - half)) : splitPool(unitPool())[1];
+    // after the first volcano, the second one finishes the same unit the first one started
+    const sameUnit = () => { const dk = v1.length && byId(v1[0]) ? byId(v1[0]).deck : null; const rest = ALL().filter(w => w.deck === dk && !ws(w.id).seen && !v1.includes(w.id)).map(w => w.id); return rest.length ? rest : splitPool(unitPool(v1))[0] };
+    const v2 = T.done[1] ? T.v2 : T.done[0] ? (oneUnitADay() ? sameUnit() : unitPool(v1).slice(0, per - half)) : splitPool(unitPool())[1];
     if (v1.join() !== T.v1.join() || v2.join() !== T.v2.join()) { T.v1 = v1; T.v2 = v2; save() }
     return;
   }
