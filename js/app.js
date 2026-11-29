@@ -585,7 +585,7 @@ function drawJourney(cv, frac, tick) {
     ctx.fillStyle = mix(STOPS[i].col, STOPS[i + 1].col, f - i); ctx.fillRect(x, 19, 1, 1);
   }
   STOPS.forEach((p, i) => {
-    const x = sx(i), r = i === 7 ? 4 : 3;   // stations stand out from the thin track
+    const x = sx(i), r = i === 7 ? 3 : 2;
     ctx.fillStyle = frac >= i / (STOPS.length - 1) - 1e-9 ? p.col : "#3a4277";
     for (let y = -r; y <= r; y++) { const hw = Math.floor(Math.sqrt(r * r - y * y + .5)); ctx.fillRect(x - hw, 19 + y, hw * 2 + 1, 1) }
   });
