@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-29 · 候鳥與玫瑰版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-29 · 候鳥與玫瑰版 2";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -466,7 +466,7 @@ Object.assign(SPR, {
 Object.assign(SPR, {
   mystery: ["..kkk..", ".k...k.", ".....k.", "....k..", "...k...", ".......", "...k..."],
   wheat: ["y.y.y.y", "yyyyyyy", ".y.y.y.", "..l.l..", ".l.l.l.", "lllllll"],
-  screen: ["ttttt", "tFtFt", "tFtFt", "tFtFt", "t.t.t", "t.t.t"],
+  screen: ["t.t.t.t", "tFtFtFt", "tFtFtFt", "tFtFtFt", "tFtFtFt", "ttttttt", "t.....t"],   // a three-panel folding screen
   roseBig: [".r.r.r.", "rrRrRrr", "rrrRrrr", ".rrrrr.", "...l...", ".ll.l..", "...ll..", "...l..."],
   can: ["..xx..", "xxxxx.", "xxxx.x", "xxxx.."],
   birdUp: ["W...W", ".W.W.", "..W.."],
@@ -576,13 +576,19 @@ function drawIcon(cv, rows, scale) { const ctx = cv.getContext("2d"); ctx.imageS
 function drawJourney(cv, frac, tick) {
   const ctx = cv.getContext("2d"), w = 128, h = 24; ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = "#0f1430"; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = "#3a4277"; for (let x = 8; x < 120; x += 3) ctx.fillRect(x, 19, 1, 1);
+  // one continuous track: dim for the road ahead, and the walked part blends from planet colour to planet colour
+  const sx = i => 8 + Math.round(i * 112 / (STOPS.length - 1)), mx = 8 + Math.round(Math.min(1, frac) * 112);
+  ctx.fillStyle = "#2b3366"; ctx.fillRect(8, 18, 112, 3);
+  const mix = (a, b, k) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16); const c = [16, 8, 0].map(sh => Math.round(((pa >> sh) & 255) * (1 - k) + ((pb >> sh) & 255) * k)); return `rgb(${c.join(",")})` };
+  for (let x = 8; x <= mx; x++) {
+    const f = (x - 8) / 112 * (STOPS.length - 1), i = Math.min(STOPS.length - 2, Math.floor(f));
+    ctx.fillStyle = mix(STOPS[i].col, STOPS[i + 1].col, f - i); ctx.fillRect(x, 18, 1, 3);
+  }
   STOPS.forEach((p, i) => {
-    const x = 8 + Math.round(i * 112 / (STOPS.length - 1)), r = i === 7 ? 3 : 2;
+    const x = sx(i), r = i === 7 ? 3 : 2;
     ctx.fillStyle = frac >= i / (STOPS.length - 1) - 1e-9 ? p.col : "#3a4277";
     for (let y = -r; y <= r; y++) { const hw = Math.floor(Math.sqrt(r * r - y * y + .5)); ctx.fillRect(x - hw, 19 + y, hw * 2 + 1, 1) }
   });
-  const mx = 8 + Math.round(Math.min(1, frac) * 112);
   spr(ctx, Math.floor(tick / 2) % 2 ? SPR.walk2 : SPR.walk1, Math.max(0, Math.min(w - 10, mx - 5)), 3);
 }
 
