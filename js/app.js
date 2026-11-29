@@ -25,7 +25,7 @@ const STAR_STAGE = 4;
 const LEG = 150;
 const STOPS = [
   { id: "b612", name: "B612", who: "你的家", col: "#c49a68" },
-  { id: "king", name: "國王的星球", who: "國王", col: "#9b72cf", gift: "crown", giftName: "國王的小王冠",
+  { id: "king", name: "國王的星球", who: "國王", col: "#7f95cf", gift: "crown", giftName: "國王的小王冠",
     lines: ["啊！一個臣民！過來讓我看看你。", "我命令你：明天也要回來背單字。", "這是個合理的命令，因為你做得到。"] },
   { id: "vain", name: "愛慕虛榮的人", who: "愛慕虛榮的人", col: "#e0556e", gift: "hat", giftName: "會打招呼的帽子",
     lines: ["你是來崇拜我的嗎？快拍拍手！", "⋯⋯什麼？你已經認識 300 個單字了？", "好吧，這次換我替你拍手。"] },
@@ -628,12 +628,13 @@ function drawVisit(cv, stop, tick) {
   const cx = 56, cy = 58, r = 20;
   for (let y = -r - 1; y <= r + 1; y++) { const hw = Math.floor(Math.sqrt(Math.max(0, (r + 1) * (r + 1) - y * y))); ctx.fillStyle = "#1a1430"; ctx.fillRect(cx - hw, cy + y, hw * 2 + 1, 1) }
   for (let y = -r; y <= r; y++) { const hw = Math.floor(Math.sqrt(Math.max(0, r * r - y * y))); for (let x = -hw; x <= hw; x++) { const d = Math.hypot(x + r * .45, y + r * .45) / r; ctx.fillStyle = d > 1.2 ? shadeHex(stop.col, .62) : d > .7 ? shadeHex(stop.col, .82) : stop.col; ctx.fillRect(cx + x, cy + y, 1, 1) } }
-  const at = (rows, ang) => { const c = sprCanvas(rows); ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.drawImage(c, -Math.floor(c.width / 2), -r - c.height + 1); ctx.restore() };
+  // Visitors stand upright on the top of the little planet (rotated pixel sprites looked crooked).
+  const at = (rows, ang) => { const c = sprCanvas(rows), x = cx + r * Math.sin(ang), y = cy - r * Math.cos(ang); ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height + 2)) };
   if (stop.id === "b612") { at(SPR.rose, .5); at(SPR.vol, -.6) }
   else {
-    at(RESIDENT[stop.id], 0.18);
-    at(tick % 6 < 3 ? SPR.walk1 : SPR.walk2, -0.42);
-    if (stop.gift) at(SPR[stop.gift], 0.85);
+    if (stop.gift) at(SPR[stop.gift], 0.75);
+    at(RESIDENT[stop.id], 0.28);
+    at(tick % 6 < 3 ? SPR.walk1 : SPR.walk2, -0.32);
   }
 }
 
