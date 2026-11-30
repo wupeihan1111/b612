@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 安靜播放版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 音樂接續版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -391,10 +391,15 @@ function waLoad(url) {
   return Promise.race([decode, timeout]).then(buf => (BGM.waBuf[url] = buf));
 }
 // remember where each song was, so pausing for a quiz picks up from the same spot instead of starting over
-BGM.waPos = {};
+// The spot is also kept in localStorage, so it survives iPhone reloading the page after you swipe away.
+const songKey = url => url && url.startsWith("blob:") ? "custom" : url;
+BGM.waPos = (() => { try { return JSON.parse(localStorage.getItem("b612.musicPos")) || {} } catch (e) { return {} } })();
 function waStop() {
   const n = BGM.waNode;
-  if (n && AC) BGM.waPos[n._url] = (n._off + AC.currentTime - n._t0) % n.buffer.duration;
+  if (n && AC) {
+    BGM.waPos[songKey(n._url)] = (n._off + AC.currentTime - n._t0) % n.buffer.duration;
+    try { localStorage.setItem("b612.musicPos", JSON.stringify(BGM.waPos)) } catch (e) { }
+  }
   try { n && n.stop() } catch (e) { } BGM.waNode = null;
 }
 function waPlay(url) {
@@ -410,7 +415,7 @@ function waPlay(url) {
     if (!musicWanted() || BGM.engine !== "wa") return;
     waStop();
     const n = ac.createBufferSource(); n.buffer = buf; n.loop = true; n.connect(BGM.waGain);
-    n._url = url; n._off = (BGM.waPos[url] || 0) % buf.duration; n._t0 = ac.currentTime; n.start(0, n._off);
+    n._url = url; n._off = (BGM.waPos[songKey(url)] || 0) % buf.duration; n._t0 = ac.currentTime; n.start(0, n._off);
     BGM.waNode = n; BGM.err = ""; mediaSessionSync();
   }).catch(e => { BGM.waLoading = null; BGM.err = "音樂檔讀取失敗：" + (e && (e.message || e.name) || "未知") });
 }
