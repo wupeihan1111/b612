@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-01 · 同步修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-01 · 同步修正版 2";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -840,13 +840,13 @@ const app = document.getElementById("app");
 let view = "title", SES = null, tick = 0, anim = null, colFilter = "all", openWord = null, confirmReset = false, confirmDelete = false, lastResult = null, jump = 0;
 function go(v) { view = v; render(); window.scrollTo(0, 0) }
 function render() {
-  cancelAnimationFrame(anim); anim = null;
+  cancelAnimationFrame(anim); anim = null; anims.spin = 0;
   ensureToday();
   setTimeout(musicSync, 0);
   ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly, title: renderTitle, about: renderAbout, banks: renderBanks, sky: renderSky, welcome: renderWelcome, auth: renderAuth, reset: renderReset, setup: renderSetup, story: renderStory })[view]();
 }
 function skyStage() { return S.today.done.filter(Boolean).length }
-const anims = { water: null, dome: null };
+const anims = { water: null, dome: null, spin: 0 };   // spin: the title screen turns the planet by itself
 // Soot from a day with no volcano cleared stays until the first volcano of today is cleared.
 function ashToday() { const t = today(); return S.sunsets.length > 0 && Math.min(...S.sunsets) < t - 1 && !S.sunsets.includes(t - 1) && !S.today.done.some(Boolean) }
 function canWater() { return waterHourNow() && S.today.done.some(Boolean) && !S.roseDays.includes(today()) }
@@ -874,7 +874,8 @@ function startAnim(cv, sunset, journey) {
       if (p >= 1) { const done = anims.water.done; anims.water = null; done() }
     }
     if (anims.dome && performance.now() - anims.dome.t0 > 1900) anims.dome = null;
-    const moving = walker.dragging || Math.abs(walker.vel) > 0.002 || anims.water || anims.dome;
+    if (anims.spin && !walker.dragging) { walker.phi -= anims.spin; walker.dist += anims.spin; walker.face = 1 }
+    const moving = walker.dragging || Math.abs(walker.vel) > 0.002 || anims.water || anims.dome || anims.spin;
     if (!walker.dragging && moving) { walker.phi += walker.vel; walker.dist += Math.abs(walker.vel); walker.vel *= 0.93 }
     else if (!walker.dragging) walker.vel = 0;
     if (ts - last > 125) { tick++; if (jump > 0) jump--; last = ts; frame() }
@@ -1567,13 +1568,14 @@ function renderTitle() {
     <span class="title-tap blink" id="titleTap">點一下開始</span>
   </button>
   <p class="note" style="text-align:center">${esc(APP_VERSION)}</p>`;
+  anims.spin = 0.004;
   startAnim(document.getElementById("scene"), skyStage());
   document.getElementById("titleGo").onclick = async () => {
     if (titleBusy) return; titleBusy = true;
     // With an account, nothing is shown until the latest progress has come from the cloud (and today's time-machine
     // copy has been saved). Without a connection the title stays, the planet keeps turning, and a tap tries again.
     const tap = document.getElementById("titleTap");
-    const say = (txt, blink) => { if (tap) { tap.textContent = txt; tap.classList.toggle("blink", blink) } };
+    const say = (txt, blink) => { if (tap) { tap.textContent = txt; tap.classList.toggle("blink", blink) } anims.spin = blink ? 0.004 : 0.014 };   // turns faster while loading
     let ok = true;
     try {
       if (SB.client) {
