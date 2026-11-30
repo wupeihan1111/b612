@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 星空版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 主畫面整理版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -42,7 +42,7 @@ const STOPS = [
     lines: ["我只記錄永遠不會改變的東西。", "你腦袋裡的那些單字，已經不會跑掉了。", "下一站，去地球吧。那裡有人在等你。"] },
   { id: "earth", name: "地球", who: "狐狸", col: "#4aa3df", gift: "wheat", giftName: "一片麥田",
     lines: ["你好。我是狐狸。我還不能跟你玩，因為我還沒有被馴養。", "馴養，就是「建立關係」。你每天都回來背單字，你已經馴養了好多個字。",
-      "麥田本來對我沒有意義，但它的金黃色會讓我想起你的頭髮。", "只有用心才看得清楚。這裡就是考場，我跟你回 B612，考試加油。"] },
+      "麥田本來對我沒有意義，但它的金黃色會讓我想起你的頭髮。", "只有用心才看得清楚。走吧，我陪你回 B612，繼續加油。"] },
 ];
 function legsDone() { return Math.min(STOPS.length - 1, Math.floor(seenCount() / LEG)) }
 function nextStop() { const i = legsDone() + 1; return i < STOPS.length ? { stop: STOPS[i], left: i * LEG - seenCount() } : null }
@@ -897,7 +897,7 @@ function renderHome() {
   <p class="line">${esc(line)}</p>
   <button class="journey" id="journeyBtn" aria-label="打開星球之旅">
     <canvas id="journey" width="128" height="24" aria-hidden="true"></canvas>
-    <span class="lbl"><span>B612</span><span>${nx ? `下一站：${esc(nx.stop.name)} · 還差 ${nx.left} 字` : "已經抵達地球"}</span><span>地球（考場）</span></span>
+    <span class="lbl"><span>B612</span><span>${nx ? `下一站：${esc(nx.stop.name)} · 還差 ${nx.left} 字` : "已經抵達地球"}</span><span>${examDay() ? "地球（考場）" : "地球"}</span></span>
   </button>
   <div class="chips">
     <span class="chip"><i style="background:var(--rose)"></i>玫瑰連續<b>${st} 天</b></span>
@@ -926,13 +926,14 @@ function renderHome() {
   ${bankProgress(bankId()).done ? `<button class="btn gold center" id="nextBank">${bankIcon(bankId())} ${bankById(bankId()).star}完整亮起了！要不要選下一個單字庫？</button>` : ""}
   <p class="note">每座火山每天只能清一次，午夜會重新冒煙；沒清的機會不會留到明天。</p>
   ${needBackup() ? `<div class="install" id="bk">
-    <div class="row"><b>幫進度拍張照吧</b><button class="btn small" id="bkCopy">複製備份碼</button></div>
-    <span class="note">進度只存在這支手機的 B612 裡。複製備份碼貼到備忘錄，萬一 App 被刪掉或換手機，到設定貼回來就能還原。</span>
+    <b>試玩的進度只存在這支手機裡</b>
+    <span class="note">註冊之後，進度會自動存到雲端，換手機也不會不見。不想註冊的話，可以先複製備份碼存到備忘錄。</span>
+    <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn small" id="bkUp">註冊並保存進度</button><button class="btn small" id="bkCopy">複製備份碼</button></div>
   </div>` : ""}
   ${showInstall ? `<div class="install">
     <div class="row"><b>把 B612 放到手機主畫面</b><button class="btn small" id="hideInstall" aria-label="不再顯示">✕</button></div>
-    <span>iPhone：用 Safari 打開 → 下方「分享」→「加入主畫面」，如果有「以網頁 App 打開」的開關，請<b>關掉</b>。</span>
-    <span class="note">這樣主畫面的圖示會直接用 Safari 打開 B612，音樂和音效都正常；記得到設定登入雲端同步。</span>
+    <span>用 Safari 打開這個網站 → 點下方「分享」→「加入主畫面」。之後點主畫面上的圖示就能打開 B612。</span>
+    <span class="note">如果看到「以網頁 App 打開」的選項，請把它關掉，音樂和發音才會正常。</span>
   </div>` : ""}
   <nav class="nav">
     <button class="btn" data-go="cards">星空圖鑑</button>
@@ -959,6 +960,7 @@ function renderHome() {
   app.querySelectorAll("[data-vol]").forEach(b => b.onclick = () => startSession(+b.dataset.vol));
   app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
   const bk = document.getElementById("bkCopy"); if (bk) bk.onclick = () => copyBackup(() => renderHome());
+  const bu = document.getElementById("bkUp"); if (bu) bu.onclick = () => { authMode = "up"; go("auth") };
   const nb = document.getElementById("nextBank"); if (nb) nb.onclick = () => go("banks");
   paintBankIcons();
   const hi = document.getElementById("hideInstall"); if (hi) hi.onclick = () => { S.installHidden = true; save(); renderHome() };
