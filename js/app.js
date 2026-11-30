@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 播放器版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 時光機版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -96,7 +96,16 @@ function exportCode() { return btoa(unescape(encodeURIComponent(JSON.stringify(S
 function importCode(code) {
   const o = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
   if (!o || typeof o !== "object" || !o.words) throw new Error("bad");
-  adoptState(o); S.lastBackup = Date.now(); save();
+  forceRestore(o); S.lastBackup = Date.now(); save();
+}
+/* Going back to an older copy on purpose. A normal sync merges and the newer answers would win, undoing the restore,
+   so every word in the restored copy gets a fresh timestamp and the cloud copy is replaced rather than merged. */
+function forceRestore(o) {
+  const now = Date.now();
+  Object.values(o.words || {}).forEach(x => { x.t = now });
+  adoptState(o); byIdCache.clear();
+  try { localStorage.setItem(LS, JSON.stringify(S)) } catch (e) { }
+  if (SB.user) { clearTimeout(SB.timer); sbPush() }
 }
 // Sound settings belong to this device (its voices, its music file), so progress from elsewhere keeps them as they are here.
 function adoptState(o) {
@@ -169,7 +178,27 @@ async function sbPull() {
     }
     SB.busy = false;
     if (remoteChanged) await sbPush(); else { SB.state = "ok"; SB.last = Date.now() }
+    sbSnapshot(remote ? migrate(remote) : null);
   } catch (e) { SB.state = "error"; SB.busy = false }
+}
+/* 進度時光機: the first sync of each day keeps a copy of the progress as it was before today, in table "snapshots".
+   Only the last 7 days are kept. If the table was never created, this quietly does nothing. */
+const SNAP_DAYS = 7;
+async function sbSnapshot(before) {
+  const t = today();
+  if (!SB.user || SB.snapDay === t || !before) return;
+  SB.snapDay = t;
+  try {
+    const { error } = await SB.client.from("snapshots").upsert({ user_id: SB.user.id, day: t, state: before }, { onConflict: "user_id,day", ignoreDuplicates: true });
+    if (error) throw error;
+    await SB.client.from("snapshots").delete().eq("user_id", SB.user.id).lt("day", t - SNAP_DAYS + 1);
+    SB.snapOk = true;
+  } catch (e) { SB.snapOk = false }
+}
+async function sbSnapshots() {
+  const { data, error } = await SB.client.from("snapshots").select("day,state,created_at").eq("user_id", SB.user.id).order("day", { ascending: false }).limit(SNAP_DAYS);
+  if (error) throw error;
+  return data || [];
 }
 async function sbPush() {
   if (!SB.client || !SB.user) return;
@@ -1326,7 +1355,11 @@ function renderSettings() {
       : SB.user ? `<p>已登入：<span class="en">${esc(SB.user.email || "")}</span></p>
         <p class="note" id="sbStat">${sbStatusText()}</p>
         <p class="note">進度會自動同步。換裝置或用 Safari 時，用同一個 Email 登入就好。</p>
-        <div class="row" style="justify-content:flex-start;gap:8px"><button class="btn small" id="sbNow">立即同步</button><button class="btn small" id="sbOut">登出</button></div>`
+        <div class="row" style="justify-content:flex-start;gap:8px"><button class="btn small" id="sbNow">立即同步</button><button class="btn small" id="sbOut">登出</button></div>
+        <h3 style="margin-top:14px">進度時光機</h3>
+        <p class="note">每天第一次同步時，雲端會自動保存一份前一天的進度，保留最近 ${SNAP_DAYS} 天。進度出問題時，可以回到那天。</p>
+        <button class="btn small" id="snapShow">查看最近 ${SNAP_DAYS} 天</button>
+        <div class="list" id="snapList" style="gap:8px;margin-top:8px"></div>`
       : `<p class="note">用 Email 和密碼登入一次，這個裝置的進度就會自動存到雲端。每支手機、Safari、主畫面 App 都各登入一次，用同一組帳號密碼。</p>
         <form id="sbForm" class="list" style="gap:10px">
           <label for="sbEmail">Email<input type="email" id="sbEmail" autocomplete="username" inputmode="email" placeholder="you@example.com" style="font:inherit;color:var(--ink);background:#1a2048;border:3px solid var(--line);padding:8px"></label>
@@ -1426,6 +1459,23 @@ function renderSettings() {
   };
   if (sbConfigured()) {
     if (SB.user) {
+      $("snapShow").onclick = async () => {
+        const box = $("snapList"); box.innerHTML = `<p class="note">讀取中⋯</p>`;
+        try {
+          const rows = await sbSnapshots();
+          if (!rows.length) { box.innerHTML = `<p class="note">還沒有快照。明天第一次打開時會存下第一份。</p>`; return }
+          box.innerHTML = rows.map((r, i) => {
+            const ws = Object.values(r.state.words || {}), seen = ws.filter(x => x.seen).length, lit = ws.filter(x => (x.s || 0) >= STAR_STAGE).length;
+            const d = new Date(r.created_at), label = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+            return `<div class="row" style="justify-content:space-between;gap:8px"><span class="note">${label} · 學過 ${seen} 字 · 點亮 ${lit} 顆</span><button class="btn small" data-snap="${i}">回到這天</button></div>`;
+          }).join("");
+          box.querySelectorAll("[data-snap]").forEach(b => b.onclick = () => {
+            const r = rows[+b.dataset.snap], d = new Date(r.created_at);
+            if (!confirm(`要把進度換回 ${d.getMonth() + 1}/${d.getDate()} 的樣子嗎？之後學的會被這份蓋過。`)) return;
+            forceRestore(JSON.parse(JSON.stringify(r.state))); toast("已回到那天的進度"); go("home");
+          });
+        } catch (e) { box.innerHTML = `<p class="note">時光機還沒設定好：要先在 Supabase 執行 supabase/snapshots.sql 那段指令。</p>` }
+      };
       $("sbNow").onclick = async () => { SB.state = "syncing"; $("sbStat").textContent = sbStatusText(); await sbPull(); const el = $("sbStat"); if (el) el.textContent = sbStatusText() };
       $("sbOut").onclick = async () => { await SB.client.auth.signOut(); SB.user = null; SB.last = 0; toast("已登出，進度仍保留在這個裝置上"); renderSettings() };
     } else {
@@ -1455,7 +1505,7 @@ function renderSettings() {
     }
   }
   $("copyCode").onclick = () => copyBackup(null, $("code"));
-  $("restore").onclick = () => { try { importCode($("code").value); byIdCache.clear(); toast("進度已還原"); go("home") } catch (e) { toast("備份碼看起來不完整，請重新複製一次") } };
+  $("restore").onclick = () => { try { importCode($("code").value); toast("進度已還原"); go("home") } catch (e) { toast("備份碼看起來不完整，請重新複製一次") } };
   if (confirmReset) { $("resetNo").onclick = () => { confirmReset = false; renderSettings() }; $("resetYes").onclick = () => { const keep = S.settings; S = fresh(); S.settings = keep; S.installHidden = true; confirmReset = false; save(); go("home") } }
   else $("reset").onclick = () => { confirmReset = true; renderSettings() };
 }
