@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 音樂接續版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 單元平分版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -231,9 +231,9 @@ function dueWords() { const t = today(); return ALL().filter(w => { const x = S.
 function seenCount() { return ALL().filter(w => ws(w.id).seen).length }
 function stars() { return ALL().filter(w => ws(w.id).s >= STAR_STAGE).length }
 function status(id) { const x = ws(id); if (!x.seen) return ["new", "還沒遇見"]; if (x.due <= today()) return ["baobab", "猴麵包樹"]; if (x.wr >= 3 && x.s < STAR_STAGE) return ["stubborn", "頑固單字"]; if (x.s >= STAR_STAGE) return ["star", "已點亮"]; return ["taming", "馴養中"] }
-/* New words never spill into the next unit within a day: the day takes what is left of the current unit
-   (40 words = one unit = both volcanoes). If only half a unit is left, the second volcano becomes a review,
-   so the next day starts cleanly on a new unit. */
+/* One unit a day. Each morning the two new-word volcanoes split what is left of the current unit evenly (40 → 20+20,
+   33 → 17+16). A unit longer than 40 gives 20+20, and the words past 40 wait in the optional 加碼 volcano.
+   New words never spill into the next unit: if a unit is left half done, the next day finishes it first. */
 // New words always come from the book first (Day 1, Day 2, then b3, b4, ...). Words left over in the topic units
 // wait until the whole book is done, so a half-finished topic unit never pushes the book back.
 function isBookDeck(id) { return id === "d1" || id === "d2" || /^b\d+$/.test(id) }
@@ -245,23 +245,23 @@ function unitPool(exclude = []) {
   const first = firstNewWord(exclude); if (!first) return [];
   return ALL().filter(w => w.deck === first.deck && !ws(w.id).seen && !exclude.includes(w.id)).map(w => w.id);
 }
-// One unit a day (40 new words): the two new-word volcanoes split whatever is left of the current unit in half,
-// so a 46-word unit becomes 23 + 23 and no unit ever spills into the next day.
 function oneUnitADay() { return S.settings.perDay >= 40 }
 function splitPool(pool) {
-  if (oneUnitADay()) { const h = Math.ceil(pool.length / 2); return [pool.slice(0, h), pool.slice(h)] }
+  if (oneUnitADay()) {
+    if (pool.length > 40) return [pool.slice(0, 20), pool.slice(20, 40)];   // the rest goes to the 加碼 volcano
+    const h = Math.ceil(pool.length / 2); return [pool.slice(0, h), pool.slice(h)];
+  }
   const per = S.settings.perDay, half = Math.ceil(per / 2); return [pool.slice(0, half), pool.slice(half, per)];
 }
 function ensureToday() {
-  const t = today(), per = S.settings.perDay, half = Math.ceil(per / 2);
+  const t = today();
   if (S.today && S.today.day === t) {
-    // Units may have been added since this morning: refill any volcano not cleared yet, from the current unit.
+    // Today's volcanoes are fixed in the morning. Only if there were no new words then and units were added since,
+    // fill the volcanoes that are still untouched.
     const T = S.today;
-    const v1 = T.done[0] ? T.v1 : splitPool(unitPool())[0];
-    // after the first volcano, the second one finishes the same unit the first one started
-    const sameUnit = () => { const dk = v1.length && byId(v1[0]) ? byId(v1[0]).deck : null; const rest = ALL().filter(w => w.deck === dk && !ws(w.id).seen && !v1.includes(w.id)).map(w => w.id); return rest.length ? rest : splitPool(unitPool(v1))[0] };
-    const v2 = T.done[1] ? T.v2 : T.done[0] ? (oneUnitADay() ? sameUnit() : unitPool(v1).slice(0, per - half)) : splitPool(unitPool())[1];
-    if (v1.join() !== T.v1.join() || v2.join() !== T.v2.join()) { T.v1 = v1; T.v2 = v2; save() }
+    if (!T.done[0] && !T.done[1] && !T.v1.length && !T.v2.length) {
+      const [v1, v2] = splitPool(unitPool()); if (v1.length) { T.v1 = v1; T.v2 = v2; save() }
+    }
     return;
   }
   const [v1, v2] = splitPool(unitPool());
@@ -827,8 +827,8 @@ function renderHome() {
   const T = S.today, due = dueWords().length, st = streak(), nStars = stars(), total = ALL().length, anySeen = seenCount() > 0;
   const allDone = T.done.every(Boolean);
   const vols = [
-    { t: "活火山 · 第一座", s: T.v1.length ? `新單字 ${T.v1.length} 個 · 約 5 分鐘` : "新單字都遇見過了，改成隨機複習", lock: false },
-    { t: "活火山 · 第二座", s: T.v2.length ? `新單字 ${T.v2.length} 個 · 約 5 分鐘` : "新單字都遇見過了，改成隨機複習", lock: !T.done[0] },
+    { t: "活火山 · 第一座", s: T.v1.length ? `${deckTitle(byId(T.v1[0]).deck)} · 新單字 ${T.v1.length} 個` : "這個單元學完了，改成隨機複習", lock: false },
+    { t: "活火山 · 第二座", s: T.v2.length ? `${deckTitle(byId(T.v2[0]).deck)} · 新單字 ${T.v2.length} 個` : "這個單元學完了，改成隨機複習", lock: !T.done[0] },
     { t: "死火山", s: due ? `複習到期單字 ${Math.min(due, 30)} 個` : "今天學過的字再考一次", lock: !anySeen },
   ];
   const wh = S.settings.waterHour, nx = nextStop(), water = canWater();
@@ -871,7 +871,7 @@ function renderHome() {
     </button>`).join("")}
     ${bonusIds().length ? `<button class="btn vol" data-vol="4">
       <canvas width="24" height="14" style="width:48px;height:28px" data-icon="4"></canvas>
-      <span><span class="t">加碼 · 讀完 ${esc(deckTitle(byId(bonusIds()[0]).deck))}</span><br><span class="s">還剩 ${bonusIds().length} 個新字，清完明天就從新單元開始</span></span>
+      <span><span class="t">加碼 · 讀完 ${esc(deckTitle(byId(bonusIds()[0]).deck))}</span><br><span class="s">這個單元還剩 ${bonusIds().length} 個字（可選）；沒清的話明天先補完</span></span>
       <span class="tag smoke">可選</span></button>` : ""}
     ${T.done[2] && due ? `<button class="btn vol" data-vol="3">
       <canvas width="24" height="14" style="width:48px;height:28px" data-icon="3"></canvas>
@@ -919,7 +919,7 @@ function renderHome() {
 function deckTitle(id) { const d = DECKS.find(d => d.id === id); return d ? d.title.split(" · ")[0] : "我的單字" }
 // After both new-word volcanoes, if today's unit still has words left, offer them so tomorrow starts on a fresh unit.
 function bonusIds() {
-  const T = S.today; if (!T.done[1] || !T.v2.length) return [];
+  const T = S.today; if (!oneUnitADay() || !T.done[1] || !T.v2.length) return [];
   const lastDeck = byId(T.v2[T.v2.length - 1]).deck;
   return unitPool().filter(id => byId(id).deck === lastDeck).slice(0, Math.ceil(S.settings.perDay / 2));
 }
