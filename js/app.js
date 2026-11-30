@@ -1662,7 +1662,7 @@ function renderSetup() {
 }
 
 /* ---------- 關於 B612 與隱私 ---------- */
-const AUTHOR = "（你的名字）";
+const AUTHOR = "嘎哩補幾";
 function renderAbout() {
   app.innerHTML = `
   <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到設定">✕</button><h2 style="font-size:18px">關於 B612</h2></div>
