@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 單字庫版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 星空版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -247,11 +247,11 @@ function status(id) { const x = ws(id); if (!x.seen) return ["new", "還沒遇�
    bank this person chose, unit by unit. A word that is in two banks exists once (its first copy), so learning it in one
    bank counts in the other too; units list such words by that shared id. Your own words come after the bank. */
 const BANKS = [
-  { id: "hackers", name: "多益 Hackers", star: "玫瑰座", icon: "🌹", desc: "照 Hackers《新制多益 全新!TOEIC 單字大全》的單元順序學，適合手上有這本書、邊看書邊背的人。",
+  { id: "hackers", name: "多益 Hackers", star: "玫瑰座", sprite: "roseBig", desc: "照 Hackers《新制多益 全新!TOEIC 單字大全》的單元順序學，適合手上有這本書、邊看書邊背的人。",
     decks: () => DECKS.filter(d => d.id === "d1" || d.id === "d2" || /^b\d+$/.test(d.id)) },
-  { id: "topic", name: "多益主題單字", star: "狐狸座", icon: "🦊", desc: "照多益常考的職場情境分：辦公室、會議、行銷、客服、採購、財務、出差、物流。不需要任何書。",
+  { id: "topic", name: "多益主題單字", star: "狐狸座", sprite: "fox", desc: "照多益常考的職場情境分：辦公室、會議、行銷、客服、採購、財務、出差、物流。不需要任何書。",
     decks: () => DECKS.filter(d => /^d([3-9]|10)$/.test(d.id)) },
-  { id: "movie", name: "電影單字", star: "帽子座", icon: "🎩", desc: "從電影台詞裡學單字，輕鬆一點的選擇。",
+  { id: "movie", name: "電影單字", star: "帽子座", sprite: "boa", desc: "從電影台詞裡學單字，輕鬆一點的選擇。",
     decks: () => DECKS.filter(d => d.id === "d0") },
 ];
 const CANON = new Map(); BOOK_WORDS.forEach(w => CANON.set(w.w.toLowerCase(), w.id));
@@ -259,6 +259,11 @@ const UNITS = {};
 BANKS.forEach(b => UNITS[b.id] = b.decks().map(d => ({ deck: d.id, title: d.title, ids: [...new Set(d.words.map(a => CANON.get(a[0].toLowerCase())).filter(Boolean))] })));
 function bankId() { const b = S.profile && S.profile.bank; return BANKS.some(x => x.id === b) ? b : "hackers" }
 function bankById(id) { return BANKS.find(b => b.id === id) }
+// a bank's pixel icon: put bankIcon(id) in the markup, then paintBankIcons() after it is on screen
+function bankIcon(id, h = 18) { return `<canvas class="bicon" data-bicon="${id}" style="height:${h}px" aria-hidden="true"></canvas>` }
+function paintBankIcons(root = app) {
+  root.querySelectorAll("[data-bicon]").forEach(c => { const rows = SPR[bankById(c.dataset.bicon).sprite]; c.width = rows[0].length; c.height = rows.length; spr(c.getContext("2d"), rows, 0, 0) });
+}
 function bankIds(id) { return [...new Set(UNITS[id].flatMap(u => u.ids))] }
 function bankProgress(id) { const ids = bankIds(id), seen = ids.filter(x => ws(x).seen).length; return { seen, total: ids.length, done: seen >= ids.length } }
 function bankStarted(id) { return id === bankId() || bankIds(id).some(x => ws(x).seen) }
@@ -538,6 +543,7 @@ const SPR = {
   dead: ["....ddd....", "...xxxxx...", "..xxxxxxX..", ".xxxxxxxXX.", "xxxxxxxxXXX"],
   sprout: ["l.l", "LlL", ".t."],
   tree: ["..lllll..", ".lllLlll.", "lllLlLlll", ".lL.t.Ll.", "....t....", "...ttt...", "...ttt..."],
+  boa: ["..........kkkk..................", ".........khhhhkk................", "........khHHHHhhkkk.............", "........kHHHHHHHhhhk............", ".......kHHHHHHHHHHHhk...........", ".......kHHHHHHHHHHHHhk.......kk.", "k.....kHHHHHHHHHHHHHHhk.....kHkk", "kkkkkkhHHHHHHHHHHHHHHHhkkkkkHHHk", "kHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHk", "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"],
   fox: ["f...f......", "ff.ff......", "fffff......", "fkffk......", "FfffF....ff", "Ffff....fff", ".fffffffff.", ".f.f..f.f.."],
   mini: ["..h..", ".hhh.", ".ses.", ".yyy.", ".ggg.", ".g.g."],
 };
@@ -917,7 +923,7 @@ function renderHome() {
       <span><span class="t">拔猴麵包樹</span><br><span class="s">還有 ${due} 棵，每次拔 15 棵</span></span>
       <span class="tag clean">加碼</span></button>` : ""}
   </div>
-  ${bankProgress(bankId()).done ? `<button class="btn gold center" id="nextBank">${bankById(bankId()).icon} ${bankById(bankId()).star}完整亮起了！要不要選下一個單字庫？</button>` : ""}
+  ${bankProgress(bankId()).done ? `<button class="btn gold center" id="nextBank">${bankIcon(bankId())} ${bankById(bankId()).star}完整亮起了！要不要選下一個單字庫？</button>` : ""}
   <p class="note">每座火山每天只能清一次，午夜會重新冒煙；沒清的機會不會留到明天。</p>
   ${needBackup() ? `<div class="install" id="bk">
     <div class="row"><b>幫進度拍張照吧</b><button class="btn small" id="bkCopy">複製備份碼</button></div>
@@ -954,6 +960,7 @@ function renderHome() {
   app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
   const bk = document.getElementById("bkCopy"); if (bk) bk.onclick = () => copyBackup(() => renderHome());
   const nb = document.getElementById("nextBank"); if (nb) nb.onclick = () => go("banks");
+  paintBankIcons();
   const hi = document.getElementById("hideInstall"); if (hi) hi.onclick = () => { S.installHidden = true; save(); renderHome() };
 }
 
@@ -1344,7 +1351,7 @@ function renderSettings() {
   <section class="sect">
     <h3>學習計畫</h3>
     <div class="row" style="justify-content:space-between;gap:8px"><span>${examDay() ? `考試日期：${examLabel()}（還有 ${daysLeft()} 天）` : "沒有設定考試日期，慢慢學"}</span><button class="btn small" id="acExam">更改</button></div>
-    <div class="row" style="justify-content:space-between;gap:8px"><span>單字庫：${bankById(bankId()).icon} ${esc(bankById(bankId()).name)}</span><button class="btn small" id="acBank">更換</button></div>
+    <div class="row" style="justify-content:space-between;gap:8px"><span>單字庫：${bankIcon(bankId())} ${esc(bankById(bankId()).name)}</span><button class="btn small" id="acBank">更換</button></div>
     <label for="per">每天新單字數量（明天起生效）
       <select id="per">${[[40, "一天一個單元（約 40 字，兩座火山對半分）"], [30, "每天 30 個"], [20, "每天 20 個"], [10, "每天 10 個"]].map(([n, l]) => `<option value="${n}" ${perDay() === n ? "selected" : ""}>${l}</option>`).join("")}</select></label>
   </section>
@@ -1490,6 +1497,7 @@ function renderSettings() {
   }
   $("acExam").onclick = () => go("setup");
   $("acBank").onclick = () => go("banks");
+  paintBankIcons();
   $("replayStory").onclick = () => { storyStep = 0; go("story") };
   $("aboutBtn").onclick = () => go("about");
   if (!SB.user) $("copyCode").onclick = () => copyBackup(null, $("code"));
@@ -1660,7 +1668,7 @@ function renderSetup() {
       <p class="note">有考試日期的話，複習會在考前安排完，主畫面也會倒數。</p>
     </fieldset>
     <label for="suBank">想從哪個單字庫開始？
-      <select id="suBank">${BANKS.map(b => `<option value="${b.id}" ${bankId() === b.id ? "selected" : ""}>${b.icon} ${b.name}</option>`).join("")}</select></label>
+      <select id="suBank">${BANKS.map(b => `<option value="${b.id}" ${bankId() === b.id ? "selected" : ""}>${b.name}（${b.star}）</option>`).join("")}</select></label>
     <p class="note" id="suBankDesc">${esc(bankById(bankId()).desc)}</p>
     <label for="suPace">學習步調
       <select id="suPace">${[[40, "一天一個單元（約 40 字，兩座火山對半分）"], [30, "每天 30 個新字"], [20, "每天 20 個新字"], [10, "每天 10 個新字"]].map(([n, l]) => `<option value="${n}" ${(p.perDay || 40) === n ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -1708,7 +1716,7 @@ function renderBanks() {
   <div class="list">${BANKS.map(b => {
     const p = bankProgress(b.id), pct = Math.round(p.seen / Math.max(1, p.total) * 100);
     return `<section class="sect bankcard ${b.id === cur ? "on" : ""}">
-      <div class="row" style="justify-content:space-between;gap:8px"><h3>${b.icon} ${esc(b.name)}</h3>${b.id === cur ? `<span class="tag clean">正在學</span>` : ""}</div>
+      <div class="row" style="justify-content:space-between;gap:8px"><h3>${bankIcon(b.id)} ${esc(b.name)}</h3>${b.id === cur ? `<span class="tag clean">正在學</span>` : ""}</div>
       <p class="note">${esc(b.desc)}</p>
       <div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
       <p class="note">學過 ${p.seen} / ${p.total} 個字 · 星座：${b.star}${p.done ? " · 已完整亮起 ✦" : ""}</p>
@@ -1717,54 +1725,105 @@ function renderBanks() {
   }).join("")}</div>`;
   document.getElementById("back").onclick = () => go("home");
   app.querySelectorAll("[data-bank]").forEach(btn => btn.onclick = () => { chooseBank(btn.dataset.bank); renderBanks() });
+  paintBankIcons();
 }
 
 /* ---------- 星座 ----------
    Every word bank you have started is a constellation. Its stars light up in order as you meet the bank's words,
    so a half-learned bank is a half-lit constellation. Banks you never chose do not appear at all. */
-const CONST_SHAPES = {
-  hackers: { pts: [[50, 12], [36, 22], [64, 22], [32, 38], [68, 38], [50, 46], [50, 64], [38, 74], [50, 90]], lines: [[0, 1], [0, 2], [1, 3], [2, 4], [3, 5], [4, 5], [5, 6], [6, 7], [6, 8]] },
-  topic: { pts: [[22, 14], [34, 40], [50, 34], [66, 40], [78, 14], [72, 58], [50, 86], [28, 58]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 0]] },
-  movie: { pts: [[8, 72], [24, 64], [36, 42], [50, 26], [64, 40], [76, 58], [92, 70], [50, 76]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 0]] },
+const CONST_SHAPES = {   // chosen 2026-11-30: rose A (single rose), fox C (running fox), hat A (the hat outline)
+  hackers: { pts: [[50, 8], [40, 12], [33, 22], [36, 33], [44, 39], [56, 39], [64, 33], [67, 22], [60, 12], [50, 24], [50, 50], [50, 68], [50, 90], [34, 60], [66, 76]],
+    lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 0], [1, 9], [8, 9], [4, 10], [5, 10], [10, 11], [11, 12], [11, 13], [12, 14]] },
+  topic: { pts: [[8, 40], [18, 30], [30, 36], [44, 40], [62, 40], [76, 34], [82, 22], [86, 30], [94, 36], [84, 42], [74, 52], [70, 72], [56, 54], [44, 58], [30, 52], [22, 72], [34, 70]],
+    lines: [[0, 1], [1, 2], [0, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 5], [9, 10], [10, 11], [10, 12], [12, 13], [13, 14], [14, 2], [14, 15], [13, 16]] },
+  movie: { pts: [[2, 80], [10, 76], [18, 66], [26, 50], [34, 36], [44, 28], [54, 30], [62, 40], [70, 54], [80, 64], [90, 70], [98, 74], [98, 82], [50, 84], [2, 84]],
+    lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13], [13, 14], [14, 0]] },
 };
-function drawConstellation(cv, id, tk) {
-  const ctx = cv.getContext("2d"), w = cv.width, h = cv.height, sh = CONST_SHAPES[id];
-  const p = bankProgress(id), lit = p.done ? sh.pts.length : Math.floor(p.seen / Math.max(1, p.total) * sh.pts.length);
-  ctx.fillStyle = "#0f1430"; ctx.fillRect(0, 0, w, h);
-  const r = seeded(id.length * 7 + 3); for (let i = 0; i < 40; i++) { ctx.fillStyle = (i + tk) % 9 === 0 ? "#8a87b8" : "#3a3f74"; ctx.fillRect(Math.floor(r() * w), Math.floor(r() * h), 1, 1) }
-  const xy = ([x, y]) => [Math.round(8 + x / 100 * (w - 16)), Math.round(6 + y / 100 * (h - 12))];
-  sh.lines.forEach(([a, b]) => {
-    const on = a < lit && b < lit, [x1, y1] = xy(sh.pts[a]), [x2, y2] = xy(sh.pts[b]), n = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
-    ctx.fillStyle = on ? "rgba(242,193,78,.55)" : "rgba(170,168,204,.18)";
-    for (let i = 0; i <= n; i += 2) ctx.fillRect(Math.round(x1 + (x2 - x1) * i / n), Math.round(y1 + (y2 - y1) * i / n), 1, 1);
-  });
-  sh.pts.forEach((pt, i) => {
-    const [x, y] = xy(pt);
-    if (i < lit) { const big = (tk + i * 3) % 10 < 7; ctx.fillStyle = PAL.y; ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3); if (big) { ctx.fillStyle = PAL.w; ctx.fillRect(x, y, 1, 1) } }
-    else { ctx.fillStyle = "#4d5088"; ctx.fillRect(x, y, 1, 1) }
+// The sky is one big field you can drag around. Each constellation sits at its own place; only banks you have
+// started are drawn, so the rest of the sky is just stars. "回到我的星座" glides the view to them one by one.
+const SKY = { W: 360, H: 270, VW: 160, VH: 120, at: { hackers: [36, 34], topic: [228, 58], movie: [120, 168] }, box: [96, 72] };
+function constLit(id) { const p = bankProgress(id), n = CONST_SHAPES[id].pts.length; return p.done ? n : Math.floor(p.seen / Math.max(1, p.total) * n) }
+function drawSky(cv, cam, tk, mine, sel) {
+  const ctx = cv.getContext("2d"), { VW, VH } = SKY;
+  ctx.fillStyle = "#0b1029"; ctx.fillRect(0, 0, VW, VH);
+  const r = seeded(612);
+  for (let i = 0; i < 520; i++) {   // background stars across the whole field
+    const x = Math.floor(r() * SKY.W) - cam.x, y = Math.floor(r() * SKY.H) - cam.y, k = r();
+    if (x < 0 || y < 0 || x >= VW || y >= VH) continue;
+    ctx.fillStyle = k > .93 ? ((tk + i) % 9 < 5 ? "#e8e6ff" : "#8a87b8") : k > .7 ? "#4d5088" : "#2b3068"; ctx.fillRect(x, y, 1, 1);
+  }
+  const r2 = seeded(77);
+  for (let i = 0; i < 260; i++) {   // a faint Milky Way running across the field
+    const t = r2(), x = Math.floor(t * SKY.W) - cam.x, y = Math.floor(40 + t * 170 + (r2() + r2() - 1) * 22) - cam.y;
+    if (x < 0 || y < 0 || x >= VW || y >= VH) continue;
+    ctx.fillStyle = "rgba(150,150,220,.22)"; ctx.fillRect(x, y, 1, 1);
+  }
+  mine.forEach(id => {
+    const sh = CONST_SHAPES[id], lit = constLit(id), [ox, oy] = SKY.at[id], [bw, bh] = SKY.box;
+    const xy = ([x, y]) => [Math.round(ox + x / 100 * bw) - cam.x, Math.round(oy + y / 100 * bh) - cam.y];
+    sh.lines.forEach(([a, b]) => {
+      const on = a < lit && b < lit, [x1, y1] = xy(sh.pts[a]), [x2, y2] = xy(sh.pts[b]), n = Math.max(1, Math.abs(x2 - x1), Math.abs(y2 - y1));
+      ctx.fillStyle = on ? (id === sel ? "rgba(255,214,110,.75)" : "rgba(242,193,78,.5)") : "rgba(170,168,204,.16)";
+      for (let i = 0; i <= n; i += 2) ctx.fillRect(Math.round(x1 + (x2 - x1) * i / n), Math.round(y1 + (y2 - y1) * i / n), 1, 1);
+    });
+    sh.pts.forEach((pt, i) => {
+      const [x, y] = xy(pt);
+      if (i < lit) { ctx.fillStyle = PAL.y; ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3); if ((tk + i * 3) % 10 < 7) { ctx.fillStyle = PAL.w; ctx.fillRect(x, y, 1, 1) } }
+      else { ctx.fillStyle = "#5a5d96"; ctx.fillRect(x, y, 1, 1) }
+    });
   });
 }
+let skySel = null;
 function renderSky() {
   cancelAnimationFrame(anim); anim = null;
-  const mine = BANKS.filter(b => bankStarted(b.id));
+  const mine = BANKS.filter(b => bankStarted(b.id)).map(b => b.id);
+  if (!mine.includes(skySel)) skySel = bankId();
+  const centerOn = id => { const [ox, oy] = SKY.at[id], [bw, bh] = SKY.box; return { x: Math.round(ox + bw / 2 - SKY.VW / 2), y: Math.round(oy + bh / 2 - SKY.VH / 2) } };
+  const clamp = c => ({ x: Math.max(0, Math.min(SKY.W - SKY.VW, c.x)), y: Math.max(0, Math.min(SKY.H - SKY.VH, c.y)) });
+  let cam = clamp(centerOn(skySel)), glide = null, tk = 0;
   app.innerHTML = `
   <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到星球">✕</button><h2 style="font-size:18px">我的星座</h2></div>
-  <p class="note">每個單字庫都是一個星座。學得越多，星座就越亮；整套學完，星座會完整亮起。</p>
-  <div class="list">${mine.map(b => {
-    const p = bankProgress(b.id), n = CONST_SHAPES[b.id].pts.length, lit = p.done ? n : Math.floor(p.seen / Math.max(1, p.total) * n);
-    return `<section class="sect" style="align-items:center;text-align:center">
-      <canvas class="constel" data-c="${b.id}" width="96" height="72" aria-label="${b.star}，亮了 ${lit} / ${n} 顆星"></canvas>
-      <h3>${b.icon} ${b.star}</h3>
-      <p class="note">${esc(b.name)} · 亮了 ${lit} / ${n} 顆星 · 學過 ${p.seen} / ${p.total} 個字${b.id === bankId() ? " · 正在學" : ""}</p>
-    </section>`;
-  }).join("")}</div>
-  <div class="row" style="justify-content:center;margin-top:12px"><button class="btn small" id="toBanks">換單字庫</button></div>`;
-  const cvs = [...app.querySelectorAll("[data-c]")];
-  let tk = 0, last = 0; const draw = () => cvs.forEach(c => drawConstellation(c, c.dataset.c, tk));
-  draw();
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) { const loop = ts => { if (ts - last > 200) { last = ts; tk++; draw() } anim = requestAnimationFrame(loop) }; anim = requestAnimationFrame(loop) }
+  <div class="stage"><canvas class="scene skyfield" id="sky" width="${SKY.VW}" height="${SKY.VH}" role="img" aria-label="可以拖動的星空，上面有你的星座"></canvas>
+    <span class="hint">拖動看看整片星空</span></div>
+  <div class="row" style="justify-content:center;margin:10px 0"><button class="btn small" id="focus">◎ 回到我的星座</button></div>
+  <div class="list" id="skyList"></div>
+  <p class="note">每個單字庫都是一個星座，學得越多就越亮；整套學完，星座會完整亮起。</p>
+  <div class="row" style="justify-content:center;margin-top:8px"><button class="btn small" id="toBanks">換單字庫</button></div>`;
+  const cv = document.getElementById("sky");
+  const list = () => {
+    document.getElementById("skyList").innerHTML = mine.map(id => {
+      const b = bankById(id), p = bankProgress(id), n = CONST_SHAPES[id].pts.length;
+      return `<button class="btn skyrow ${id === skySel ? "on" : ""}" data-sky="${id}">${bankIcon(id, 16)}<span><b>${b.star}</b><br><span class="note">${esc(b.name)} · 亮了 ${constLit(id)} / ${n} 顆 · 學過 ${p.seen} / ${p.total} 字${id === bankId() ? " · 正在學" : ""}</span></span></button>`;
+    }).join("");
+    paintBankIcons(document.getElementById("skyList"));
+    app.querySelectorAll("[data-sky]").forEach(btn => btn.onclick = () => focus(btn.dataset.sky));
+  };
+  const focus = id => { skySel = id; glide = { from: { ...cam }, to: clamp(centerOn(id)), t0: performance.now() }; list() };
+  // drag to look around; a tap on a constellation selects it
+  let drag = null;
+  cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); const k = SKY.VW / cv.clientWidth; drag = { x: e.clientX, y: e.clientY, cam: { ...cam }, k, moved: 0 }; glide = null };
+  cv.onpointermove = e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy)); cam = clamp({ x: Math.round(drag.cam.x - dx * drag.k), y: Math.round(drag.cam.y - dy * drag.k) }) };
+  cv.onpointerup = e => {
+    if (drag && drag.moved < 6) {
+      const r = cv.getBoundingClientRect(), wx = cam.x + (e.clientX - r.left) * drag.k, wy = cam.y + (e.clientY - r.top) * drag.k;
+      const hit = mine.find(id => { const [ox, oy] = SKY.at[id], [bw, bh] = SKY.box; return wx >= ox && wx <= ox + bw && wy >= oy && wy <= oy + bh });
+      if (hit) { skySel = hit; list(); const b = bankById(hit); toast(`${b.star} · ${b.name} · 亮了 ${constLit(hit)} / ${CONST_SHAPES[hit].pts.length} 顆`) }
+    }
+    drag = null;
+  };
+  let order = 0;
+  document.getElementById("focus").onclick = () => { order = (mine.indexOf(skySel) + (Math.abs(cam.x - clamp(centerOn(skySel)).x) + Math.abs(cam.y - clamp(centerOn(skySel)).y) < 4 ? 1 : 0)) % mine.length; focus(mine[order]) };
   document.getElementById("back").onclick = () => go("home");
   document.getElementById("toBanks").onclick = () => go("banks");
+  list();
+  let last = 0;
+  const loop = ts => {
+    if (glide) { const p = Math.min(1, (ts - glide.t0) / 450), e = 1 - Math.pow(1 - p, 3); cam = { x: Math.round(glide.from.x + (glide.to.x - glide.from.x) * e), y: Math.round(glide.from.y + (glide.to.y - glide.from.y) * e) }; if (p >= 1) glide = null }
+    if (ts - last > 180) { last = ts; tk++ }
+    drawSky(cv, cam, tk, mine, skySel);
+    anim = requestAnimationFrame(loop);
+  };
+  drawSky(cv, cam, 0, mine, skySel); anim = requestAnimationFrame(loop);
 }
 
 /* ---------- 關於 B612 與隱私 ---------- */
