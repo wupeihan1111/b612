@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 小王子曲目版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 背景播放版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -300,7 +300,7 @@ let audioUnlocked = false;
 function rebuildAudio() {
   // iPhone sometimes leaves the audio engine stuck "interrupted" after switching apps; start a fresh one.
   try { waStop(); AC && AC.close() } catch (e) { }
-  AC = null; BGM.waGain = null; BGM.waBuf = {}; audio(); musicSync();
+  AC = null; BGM.waGain = null; BGM.waBuf = {}; BGM.waLoading = null; audio(); musicSync();
 }
 /* iPhone's silent switch mutes Web Audio but not media playback. Keeping a silent <audio> loop running moves the
    page into the "playback" audio session, so music and effects stay audible with the switch on (unmute trick). */
@@ -315,6 +315,8 @@ function silentWavUrl() {
 function keepAudible() {
   try {
     if (isStandalone()) return;   // in the home-screen app this trick is a suspect for total silence, so it stays off there
+    // iOS 16.4+: ask for the "playback" session directly, so no silent <audio> loop (and no Now Playing player) is needed
+    if (navigator.audioSession) { if (navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; return }
     if (!keepAlive) { keepAlive = document.createElement("audio"); keepAlive.loop = true; keepAlive.setAttribute("playsinline", ""); keepAlive.src = silentWavUrl(); keepAlive.hidden = true; document.body.appendChild(keepAlive) }
     if (keepAlive.paused) keepAlive.play().catch(() => { });
   } catch (e) { }
@@ -362,24 +364,36 @@ function musicWanted() { return S.settings.music && audioUnlocked && !document.h
 /* Two ways to play: a hidden <audio> element (Safari), or a looping Web Audio buffer on the same engine as the
    sound effects. iPhone home-screen apps often refuse the <audio> element ("NotAllowedError") while the effects play
    fine, so the home-screen app uses Web Audio, and any other browser switches to it after one refusal. */
-BGM.engine = isStandalone() ? "wa" : "media"; BGM.waBuf = {}; BGM.waNode = null; BGM.waGain = null; BGM.waLoading = null;
+// Web Audio everywhere: an <audio> element makes iPhone show the "Now Playing" player
+BGM.engine = "wa"; BGM.waBuf = {}; BGM.waNode = null; BGM.waGain = null; BGM.waLoading = null;
 function waLoad(url) {
   if (BGM.waBuf[url]) return Promise.resolve(BGM.waBuf[url]);
-  return fetch(url).then(r => r.arrayBuffer()).then(ab => new Promise((res, rej) => audio().decodeAudioData(ab, res, rej))).then(buf => (BGM.waBuf[url] = buf));
+  // a decode on an engine that was closed meanwhile can hang forever, so give up after 20 s and let the next call retry
+  const decode = fetch(url).then(r => r.arrayBuffer()).then(ab => new Promise((res, rej) => audio().decodeAudioData(ab, res, rej)));
+  const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("載入逾時")), 20000));
+  return Promise.race([decode, timeout]).then(buf => (BGM.waBuf[url] = buf));
 }
-function waStop() { try { BGM.waNode && BGM.waNode.stop() } catch (e) { } BGM.waNode = null }
+// remember where each song was, so pausing for a quiz picks up from the same spot instead of starting over
+BGM.waPos = {};
+function waStop() {
+  const n = BGM.waNode;
+  if (n && AC) BGM.waPos[n._url] = (n._off + AC.currentTime - n._t0) % n.buffer.duration;
+  try { n && n.stop() } catch (e) { } BGM.waNode = null;
+}
 function waPlay(url) {
   const ac = audio(); if (!ac) { BGM.err = "這個瀏覽器不支援 Web Audio"; return }
   if (!BGM.waGain) { BGM.waGain = ac.createGain(); BGM.waGain.connect(ac.destination) }
   BGM.waGain.gain.value = Math.min(1, S.settings.musicVol * (BGM.ducked ? 0.3 : 1));
   if (BGM.waNode && BGM.waNode._url === url) return;
-  if (BGM.waLoading === url) return;
-  BGM.waLoading = url;
+  if (BGM.waLoading === url && BGM.waLoadingAc === ac) return;
+  BGM.waLoading = url; BGM.waLoadingAc = ac;
   waLoad(url).then(buf => {
+    if (BGM.waLoadingAc !== ac || AC !== ac) return;   // the engine was rebuilt while loading; the newer call takes over
     BGM.waLoading = null;
     if (!musicWanted() || BGM.engine !== "wa") return;
     waStop();
-    const n = ac.createBufferSource(); n.buffer = buf; n.loop = true; n.connect(BGM.waGain); n.start(); n._url = url;
+    const n = ac.createBufferSource(); n.buffer = buf; n.loop = true; n.connect(BGM.waGain);
+    n._url = url; n._off = (BGM.waPos[url] || 0) % buf.duration; n._t0 = ac.currentTime; n.start(0, n._off);
     BGM.waNode = n; BGM.err = "";
   }).catch(e => { BGM.waLoading = null; BGM.err = "音樂檔讀取失敗：" + (e && (e.message || e.name) || "未知") });
 }
