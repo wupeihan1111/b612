@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-01 · 標題修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-01 · 登入修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -1548,6 +1548,9 @@ function renderSettings() {
    story; otherwise straight to the planet. Returning from the background never shows the title again. */
 let authMode = "in", storyStep = 0, titleBusy = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Logging in to an existing account: start from an empty copy, so the next sync simply takes the account's progress
+// and settings (its music choice included) instead of merging this phone's guest data into it.
+function startFromAccount() { wipeLocal(); SB.syncedOnce = false }
 // Forget this device's progress (after logout / account deletion); sound settings stay with the phone.
 function wipeLocal() { const keep = S.settings; S = fresh(); S.settings = keep; byIdCache.clear(); try { localStorage.setItem(LS, JSON.stringify(S)); localStorage.removeItem("b612.musicPos"); sessionStorage.removeItem("b612.musicPos") } catch (e) { } }
 function setProfile(o) { S.profile = Object.assign({ nick: "", exam: null, perDay: 40, setup: false }, S.profile || {}, o, { t: Date.now() }); save() }
@@ -1658,9 +1661,14 @@ function renderAuth() {
         SB.user = data.session.user;
         setProfile({ nick });
       } else {
+        // Logging in to an account that already exists: the account is the truth. Whatever was tried on this phone
+        // before (nickname, pace, words learned as a guest) is set aside, so it can never overwrite the account.
+        const guestWords = Object.values(S.words).filter(x => x.seen).length;
+        if (guestWords && !confirm(`這支手機有 ${guestWords} 個試玩時學的字。登入後會改用帳號裡的進度，試玩的進度不會帶進帳號。要繼續登入嗎？`)) { btn.disabled = false; return }
         const { data, error } = await SB.client.auth.signInWithPassword({ email, password });
         if (error) throw error;
         SB.user = data.user;
+        startFromAccount();
       }
       S.guest = false;
       btn.textContent = "正在同步進度⋯";

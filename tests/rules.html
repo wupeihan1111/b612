@@ -162,6 +162,12 @@
     { reset(); S.settings.musicName = ""; S.profile.music = { on: true, src: "custom", vol: 0.5 }; applyAccountMusic();
       check("帳號選的是別支手機的音樂檔：這支改播小王子", S.settings.musicSrc, "mine") }
 
+    sec("登入既有帳號");
+    { reset({ nick: "測試", perDay: 20, t: Date.now() }); learn(UNITS.hackers[0].ids.slice(0, 5)); const account = copy(A); account.profile = { ...account.profile, nick: "本人", perDay: 40, t: 1 };
+      startFromAccount(); const m = mergeStates(S, account);
+      check("試玩時填的暱稱和步調，不會蓋掉帳號裡的設定", [m.profile.nick, m.profile.perDay], ["本人", 40]);
+      check("試玩時學的字，不會混進帳號", Object.values(m.words).filter(x => x.seen).length, Object.values(account.words).filter(x => x.seen).length) }
+
     sec("先同步，再排今天");
     reset(); localStorage.setItem("b612.auth", "test"); SB.syncedOnce = false; S.today = null; ensureToday();
     check("有帳號、還沒同步：只放空白的暫時計畫", [!!S.today.temp, S.today.v1.length], [true, 0]);
