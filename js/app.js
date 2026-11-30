@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · Android 說明版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-01 · 單元修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -166,9 +166,14 @@ function mergeStates(a, b) {
   out.sunsets = uni(a.sunsets, b.sunsets); out.foxDays = []; out.roseDays = uni(a.roseDays, b.roseDays); out.shieldDay = a.shieldDay || b.shieldDay || null; out.visited = uni(a.visited, b.visited);
   const cust = {}; [...(a.custom || []), ...(b.custom || [])].forEach(c => { cust[c.w.toLowerCase()] = cust[c.w.toLowerCase()] || c }); out.custom = Object.values(cust);
   const ta = a.today, tb = b.today;
+  // Two copies may have planned the same day differently. Then keep one plan whole (the one further along; on a tie
+  // the one with progress behind it), never one plan's words with the other's "cleared" marks.
+  const aFresh = !Object.values(a.words || {}).some(x => x.seen);
   if (ta && tb && ta.day === tb.day) {
-    const pick = tb.done.filter(Boolean).length > ta.done.filter(Boolean).length ? tb : ta;
-    out.today = Object.assign({}, pick, { done: ta.done.map((d, i) => d || tb.done[i]), stars: Math.max(ta.stars || 0, tb.stars || 0) });
+    const same = ta.v1.join() === tb.v1.join() && ta.v2.join() === tb.v2.join();
+    const na = ta.done.filter(Boolean).length, nb = tb.done.filter(Boolean).length;
+    const pick = nb > na || (nb === na && aFresh) ? tb : ta;
+    out.today = same ? Object.assign({}, pick, { done: ta.done.map((d, i) => d || tb.done[i]), stars: Math.max(ta.stars || 0, tb.stars || 0) }) : Object.assign({}, pick);
   } else out.today = (!ta || (tb && tb.day > ta.day)) ? tb : ta;
   out.settings = a.settings; out.landing = a.landing; out.installHidden = a.installHidden;
   const pa = a.profile, pb = b.profile;   // nickname, exam date and pace follow the account: the newer edit wins
@@ -277,6 +282,7 @@ function bankProgress(id) { const ids = bankIds(id), seen = ids.filter(x => ws(x
 function bankStarted(id) { return id === bankId() || bankIds(id).some(x => ws(x).seen) }
 // the unit a word is taught in, within the chosen bank (your own words have no unit)
 function unitOf(id) { return UNITS[bankId()].find(u => u.ids.includes(id)) || null }
+function volLabel(ids) { return [...new Set(ids.map(unitLabel))].join("＋") }
 function unitLabel(id) { const u = unitOf(id); if (!u) return "我的單字"; const t = u.title.split(" · "); return /^Day/.test(t[0]) ? t[0] : t[t.length - 1] }   // "Day 3", or "辦公室日常"
 function unitPool(exclude = []) {
   for (const u of UNITS[bankId()]) {
@@ -292,25 +298,28 @@ function splitPool(pool) {
   }
   const per = perDay(), half = Math.ceil(per / 2); return [pool.slice(0, half), pool.slice(half, per)];
 }
+// Today's new words: what is left of the current unit. If only a small tail of a unit is left (fewer than 15 words,
+// e.g. words a volcano skipped), it is learned together with the next unit, so a few stray words never take a day.
+const TAIL = 15, DAY_RULE = 3;
+function todayPool() {
+  let pool = unitPool();
+  if (oneUnitADay() && pool.length && pool.length < TAIL) pool = pool.concat(unitPool(pool));
+  return pool;
+}
 function ensureToday() {
   const t = today();
   if (S.today && S.today.day === t) {
-    // Today's volcanoes are fixed in the morning. Only if there were no new words then and units were added since,
-    // fill the volcanoes that are still untouched.
+    // Today's volcanoes are fixed in the morning. They are planned again only while neither new-word volcano has
+    // been started: when an older version planned them, or when there were no new words and units were added since.
     const T = S.today;
-    if (!T.done[0] && !T.done[1] && !T.v1.length && !T.v2.length) {
-      const [v1, v2] = splitPool(unitPool()); if (v1.length) { T.v1 = v1; T.v2 = v2; save() }
+    if (!T.done[0] && !T.done[1] && (T.rule !== DAY_RULE || (!T.v1.length && !T.v2.length))) {
+      const [v1, v2] = splitPool(todayPool());
+      if (T.rule !== DAY_RULE || v1.length) { T.v1 = v1; T.v2 = v2; T.rule = DAY_RULE; save() }
     }
     return;
   }
-  let pool = unitPool();
-  // One-time repair: older versions let the second volcano start the next unit (e.g. 9 + 20). If that unit is still
-  // half done, finish it together with the following unit today (20 + 40 → 30 + 30), so units line up with days again.
-  const P = S.today, deckOf = id => byId(id) ? byId(id).deck : null;
-  if (oneUnitADay() && P && P.v1.length && P.v2.length && deckOf(P.v1[0]) !== deckOf(P.v2[0]) && pool.length && deckOf(pool[0]) === deckOf(P.v2[0]))
-    pool = pool.concat(unitPool(pool));
-  const [v1, v2] = splitPool(pool);
-  S.today = { day: t, v1, v2, done: [false, false, false] };
+  const [v1, v2] = splitPool(todayPool());
+  S.today = { day: t, v1, v2, done: [false, false, false], rule: DAY_RULE };
   save();
 }
 function streak() {
@@ -881,8 +890,8 @@ function renderHome() {
   const T = S.today, due = dueWords().length, st = streak(), nStars = stars(), total = ALL().length, anySeen = seenCount() > 0;
   const allDone = T.done.every(Boolean);
   const vols = [
-    { t: "活火山 · 第一座", s: T.v1.length ? `${unitLabel(T.v1[0])} · 新單字 ${T.v1.length} 個` : "這個單元學完了，改成隨機複習", lock: false },
-    { t: "活火山 · 第二座", s: T.v2.length ? `${unitLabel(T.v2[0])} · 新單字 ${T.v2.length} 個` : "這個單元學完了，改成隨機複習", lock: !T.done[0] },
+    { t: "活火山 · 第一座", s: T.v1.length ? `${volLabel(T.v1)} · 新單字 ${T.v1.length} 個` : "這個單元學完了，改成隨機複習", lock: false },
+    { t: "活火山 · 第二座", s: T.v2.length ? `${volLabel(T.v2)} · 新單字 ${T.v2.length} 個` : "這個單元學完了，改成隨機複習", lock: !T.done[0] },
     { t: "死火山", s: due ? `複習到期單字 ${Math.min(due, 30)} 個` : "今天學過的字再考一次", lock: !anySeen },
   ];
   const wh = S.settings.waterHour, nx = nextStop(), water = canWater();
@@ -979,12 +988,7 @@ function renderHome() {
 /* ---------- 清火山（一回合） ---------- */
 function deckTitle(id) { const d = DECKS.find(d => d.id === id); return d ? d.title.split(" · ")[0] : "我的單字" }
 // After both new-word volcanoes, if today's unit still has words left, offer them so tomorrow starts on a fresh unit.
-function bonusIds() {
-  // Only on a day made by older versions, whose second volcano started a new unit: offer the rest of that unit.
-  const T = S.today; if (!oneUnitADay() || !T.done[1] || !T.v1.length || !T.v2.length || byId(T.v1[0]).deck === byId(T.v2[0]).deck) return [];
-  const lastDeck = byId(T.v2[T.v2.length - 1]).deck;
-  return unitPool().filter(id => byId(id).deck === lastDeck);
-}
+function bonusIds() { return [] }   // the 加碼 volcano was retired on 2026-12-01
 function startSession(kind) {
   const T = S.today;
   SES = { kind, first: {}, retries: {}, right: 0, wrong: 0, newStars: 0, combo: 0, best: 0, mode: {}, q: [], cur: null, answered: false };
