@@ -1714,8 +1714,9 @@ function drawStory(cv, img, tk) {
     [[4, 5, 0], [34, 4, 3], [3, 30, 5], [36, 22, 2], [27, 2, 4], [9, 16, 6]].forEach(([x, y, k]) => { ctx.fillStyle = (tk + k) % 7 < 3 ? PAL.w : "#6d6a9c"; ctx.fillRect(x, y, 1, 1) });
     disc(ctx, 20, 26, 11, "#c49a68");
     ctx.fillStyle = shadeHex("#c49a68", .7); [[15, 28], [23, 31], [19, 22], [25, 25]].forEach(([x, y]) => ctx.fillRect(x, y, 2, 1));
-    spr(ctx, SPR.rose, 21, 15 - SPR.rose.length + 1);
-    spr(ctx, [".dod.", ".vvv.", "vvvvV"], 10, 16); spr(ctx, [".ddd.", ".xxx.", "xxxxX"], 26, 16);
+    // the rose and two volcanoes stand on the curved ground, each tilted to the planet's surface
+    const on = (rows, ang) => { const c = sprCanvas(rows); ctx.save(); ctx.translate(20, 26); ctx.rotate(ang); ctx.drawImage(c, -Math.floor(c.width / 2), -11 - c.height + 1); ctx.restore() };
+    on(["..dod..", ".vvvvv.", "vvvvvvV", "vvvvvVV"], -0.75); on(["..ddd..", ".xxxxx.", "xxxxxxX", "xxxxxXX"], 0.8); on(SPR.rose, 0.05);
     return;
   }
   if (img === "sunset") {   // the sun sinking behind the edge of a tiny planet, the prince watching
@@ -1756,7 +1757,7 @@ function renderStory() {
       <button class="btn center" id="stPrev" ${storyStep === 0 ? "disabled" : ""} style="flex:1">← 上一頁</button>
       <button class="btn gold center" id="stNext" style="flex:2">${last ? "降落到 B612" : "下一頁 →"}</button>
     </div>
-    ${last ? "" : `<button class="btn small" id="stSkip">跳過</button>`}
+    ${last ? "" : `<button class="story-skip" id="stSkip">跳過</button>`}
   </section>`;
   const cv = document.getElementById("storyImg");
   if (["volHot", "star", "planet", "sunset"].includes(s.img)) {
