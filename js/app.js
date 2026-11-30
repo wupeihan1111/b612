@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 單元對齊版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 開場登入版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -17,7 +17,10 @@ const BOOK_WORDS = DECKS.flatMap(d => d.words.map((a, i) => ({
   id: d.id + "-" + (i + 1), deck: d.id, w: a[0], pos: a[1], zh: a[2], ex: a[3], exZh: a[4], tip: a[5], hook: a[6]
 }))).filter(w => { const k = w.w.toLowerCase(); if (seenWords.has(k)) return false; seenWords.add(k); return true });   // a word in two units is taught once
 
-const EXAM = dayNum(new Date(2027, 0, 9));
+// Each person sets their own exam date (or none) on first use; it lives in S.profile and syncs with the account.
+const DEFAULT_EXAM = dayNum(new Date(2027, 0, 9));
+function examDay() { return S.profile && S.profile.exam ? S.profile.exam : null }
+function perDay() { return (S.profile && S.profile.perDay) || S.settings.perDay || 40 }
 const INTERVALS = [1, 1, 3, 7, 14, 30];
 const STAR_STAGE = 4;
 /* The journey: every 150 new words the prince lands on the next planet, meets its resident and brings a souvenir home.
@@ -82,11 +85,13 @@ function toast(msg, ms = 2600) { const t = document.getElementById("toast"); t.t
 
 /* ---------- 進度存檔 ---------- */
 const LS = "b612.v2";
-function fresh() { return { v: 2, words: {}, today: null, sunsets: [], visited: [], foxDays: [], roseDays: [], shieldDay: null, landing: null, settings: { perDay: 40, rate: 0.9, voice: "", sfx: true, waterHour: 21, music: true, musicVol: 0.5, musicSrc: "chip", musicName: "" }, custom: [], installHidden: false, updatedAt: 0 } }
+function fresh() { return { v: 2, words: {}, today: null, sunsets: [], visited: [], foxDays: [], roseDays: [], shieldDay: null, landing: null, settings: { perDay: 40, rate: 0.9, voice: "", sfx: true, waterHour: 21, music: true, musicVol: 0.5, musicSrc: "chip", musicName: "" }, custom: [], installHidden: false, guest: false, profile: null, storySeen: false, updatedAt: 0 } }
 function migrate(st) {
   // Fox affinity from before the fox moved to Earth becomes rose affinity; the fox hour becomes the watering hour.
   if (st.foxDays && st.foxDays.length) { st.roseDays = [...new Set([...(st.roseDays || []), ...st.foxDays])].sort((a, b) => a - b); st.foxDays = [] }
   if (st.settings && st.settings.foxHour != null && st.settings.waterHour == null) st.settings.waterHour = st.settings.foxHour;
+  // Progress from before accounts had profiles: keep the old exam date and pace, and only ask for a nickname.
+  if (!st.profile && st.words && Object.keys(st.words).length) { st.profile = { nick: "", exam: DEFAULT_EXAM, perDay: (st.settings && st.settings.perDay) || 40, setup: false, t: 0 }; st.storySeen = true }
   return st;
 }
 function load() { try { const r = localStorage.getItem(LS); if (r) { const o = migrate(JSON.parse(r)); return Object.assign(fresh(), o, { settings: Object.assign(fresh().settings, o.settings) }) } } catch (e) { } return fresh() }
@@ -128,12 +133,13 @@ function sbInit() {
     SB.client = window.supabase.createClient(c.url, c.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "b612.auth" } });
     SB.client.auth.onAuthStateChange((ev, session) => {
       const was = SB.user; SB.user = session ? session.user : null;
+      if (ev === "PASSWORD_RECOVERY") { go("reset"); return }
       if (SB.user && !was) sbPull();
       if (view === "settings") renderSettings();
     });
   } catch (e) { SB.client = null }
 }
-function sbSafeToSwap() { return view !== "learn" && view !== "quiz" && view !== "land" }
+function sbSafeToSwap() { return !["learn", "quiz", "land", "setup", "reset"].includes(view) }
 /* Merge two copies of the progress instead of letting one replace the other, so an empty or older device can never
    wipe out real progress. Per word: a seen word beats an unseen one, then the more recent answer wins. Lists such as
    sunsets and souvenirs are combined. This device keeps its own sound settings. */
@@ -157,11 +163,14 @@ function mergeStates(a, b) {
     out.today = Object.assign({}, pick, { done: ta.done.map((d, i) => d || tb.done[i]), stars: Math.max(ta.stars || 0, tb.stars || 0) });
   } else out.today = (!ta || (tb && tb.day > ta.day)) ? tb : ta;
   out.settings = a.settings; out.landing = a.landing; out.installHidden = a.installHidden;
+  const pa = a.profile, pb = b.profile;   // nickname, exam date and pace follow the account: the newer edit wins
+  out.profile = !pa ? pb || null : !pb ? pa : ((pb.t || 0) > (pa.t || 0) || (pb.setup && !pa.setup) ? pb : pa);
+  out.storySeen = !!(a.storySeen || b.storySeen);
   out.lastBackup = Math.max(a.lastBackup || 0, b.lastBackup || 0);
   out.updatedAt = Math.max(a.updatedAt || 0, b.updatedAt || 0);
   return out;
 }
-const syncKey = st => JSON.stringify([st.words, st.sunsets, st.roseDays, st.visited, st.custom, st.today]);
+const syncKey = st => JSON.stringify([st.words, st.sunsets, st.roseDays, st.visited, st.custom, st.today, st.profile || null, !!st.storySeen]);
 async function sbPull() {
   if (!SB.client || !SB.user || SB.busy || !sbSafeToSwap()) return;
   SB.busy = true; SB.state = "syncing";
@@ -226,7 +235,7 @@ function byId(id) { if (!byIdCache.has(id)) byIdCache.set(id, ALL().find(w => w.
 function ws(id) { return S.words[id] || { s: 0, due: 0, wr: 0, seen: false } }
 function setWs(id, o) { S.words[id] = Object.assign(ws(id), o) }
 function today() { return dayNum() }
-function clampDue(d) { const t = today(); if (t >= EXAM - 1) return Math.max(d, t + 1); return Math.max(t + 1, Math.min(d, EXAM - 1)) }
+function clampDue(d) { const t = today(), E = examDay(); if (!E || t >= E - 1) return Math.max(d, t + 1); return Math.max(t + 1, Math.min(d, E - 1)) }
 function dueWords() { const t = today(); return ALL().filter(w => { const x = S.words[w.id]; return x && x.seen && x.due <= t }) }
 function seenCount() { return ALL().filter(w => ws(w.id).seen).length }
 function stars() { return ALL().filter(w => ws(w.id).s >= STAR_STAGE).length }
@@ -244,12 +253,12 @@ function unitPool(exclude = []) {
   const first = firstNewWord(exclude); if (!first) return [];
   return ALL().filter(w => w.deck === first.deck && !ws(w.id).seen && !exclude.includes(w.id)).map(w => w.id);
 }
-function oneUnitADay() { return S.settings.perDay >= 40 }
+function oneUnitADay() { return perDay() >= 40 }
 function splitPool(pool) {
   if (oneUnitADay()) {
     const h = Math.ceil(pool.length / 2); return [pool.slice(0, h), pool.slice(h)];
   }
-  const per = S.settings.perDay, half = Math.ceil(per / 2); return [pool.slice(0, half), pool.slice(half, per)];
+  const per = perDay(), half = Math.ceil(per / 2); return [pool.slice(0, half), pool.slice(half, per)];
 }
 function ensureToday() {
   const t = today();
@@ -282,7 +291,8 @@ function streak() {
     return n;
   }
 }
-function daysLeft() { return Math.max(0, EXAM - today()) }
+function daysLeft() { const E = examDay(); return E ? Math.max(0, E - today()) : null }
+function examLabel() { const E = examDay(); if (!E) return ""; const d = new Date(E * 864e5); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}` }
 function currentDeck() { const w = firstNewWord(); const id = w ? w.deck : null; const d = DECKS.find(d => d.id === id); return d ? d.title : (id ? "我的單字" : "全部遇見了") }
 
 /* ---------- 發音 ---------- */
@@ -768,13 +778,13 @@ function bindWalk(cv, bubble) {
 
 /* ---------- 畫面 ---------- */
 const app = document.getElementById("app");
-let view = "home", SES = null, tick = 0, anim = null, colFilter = "all", openWord = null, confirmReset = false, lastResult = null, jump = 0;
+let view = "title", SES = null, tick = 0, anim = null, colFilter = "all", openWord = null, confirmReset = false, confirmDelete = false, lastResult = null, jump = 0;
 function go(v) { view = v; render(); window.scrollTo(0, 0) }
 function render() {
   cancelAnimationFrame(anim); anim = null;
   ensureToday();
   setTimeout(musicSync, 0);
-  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly })[view]();
+  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly, title: renderTitle, welcome: renderWelcome, auth: renderAuth, reset: renderReset, setup: renderSetup, story: renderStory })[view]();
 }
 function skyStage() { return S.today.done.filter(Boolean).length }
 const anims = { water: null, dome: null };
@@ -845,7 +855,7 @@ function renderHome() {
   <header class="top">
     <div class="logo">B612<small>單字星球 · ${esc(currentDeck())}</small></div>
     <div class="hdr-r"><button class="mbtn ${S.settings.music ? "" : "off"}" id="mbtn" aria-label="背景音樂" aria-pressed="${S.settings.music}">${noteSvg()}</button>
-    <div class="count">距離多益 1/9<b>${daysLeft()} 天</b></div></div>
+    ${daysLeft() != null ? `<div class="count">距離考試 ${examLabel()}<b>${daysLeft()} 天</b></div>` : `<div class="count">連續<b>${st} 天</b></div>`}</div>
   </header>
   <div class="stage">
     <canvas class="scene" id="scene" width="${W}" height="${H}" tabindex="0" role="img" aria-label="B612 星球：小王子、玫瑰、三座火山${due ? `和 ${due} 棵猴麵包樹` : ""}，天上有 ${nStars} 顆點亮的星星。左右滑動可以繞著星球走，點一下小王子會說話"></canvas>
@@ -1117,8 +1127,8 @@ function renderResult() {
   let big, note;
   if (r.kind === 3) { big = "做得好"; note = "猴麵包樹越少，B612 越安全。" }
   else if (r.kind === 4) { big = "單元讀完了"; note = "明天開始，一天剛好一個單元。" }
-  else if (stage === 3) { big = "今天的夕陽落下了"; note = `三座火山都清好了${r.dayStars ? `，今天點亮了 ${r.dayStars} 顆新星星` : "，今晚的星空屬於你"}。離考試還有 ${daysLeft()} 天。` }
-  else if (r.firstSunset) { big = `第 ${r.n} 次夕陽`; note = `小王子曾經在一天裡看了 44 次夕陽。離考試還有 ${daysLeft()} 天。` }
+  else if (stage === 3) { big = "今天的夕陽落下了"; note = `三座火山都清好了${r.dayStars ? `，今天點亮了 ${r.dayStars} 顆新星星` : "，今晚的星空屬於你"}${daysLeft() != null ? `。離考試還有 ${daysLeft()} 天` : ""}。` }
+  else if (r.firstSunset) { big = `第 ${r.n} 次夕陽`; note = `小王子曾經在一天裡看了 44 次夕陽${daysLeft() != null ? `。離考試還有 ${daysLeft()} 天` : ""}。` }
   else { big = "夕陽更低了"; note = "今天還剩一座火山，清完就能看到今晚的星空。" }
   // Before Earth the prince himself talks to you; after meeting the fox, the fox does.
   const fox = metFox(), who = fox ? "狐狸" : "小王子";
@@ -1286,9 +1296,32 @@ function renderSettings() {
   app.innerHTML = `
   <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到星球">✕</button><h2 style="font-size:18px">設定</h2></div>
   <section class="sect">
+    <h3>帳號</h3>
+    ${!sbConfigured() ? `<p class="note">現在連不上帳號系統（可能沒有網路），進度先存在這支手機裡。</p>`
+      : SB.user ? `${fieldHtml("acNick", "暱稱", "text", `maxlength="12" value="${esc(nickName())}"`)}
+        <div class="row" style="justify-content:flex-start;gap:8px"><button class="btn small" id="acNickSave">儲存暱稱</button></div>
+        <p class="note">Email：<span class="en">${esc(SB.user.email || "")}</span></p>
+        <p class="note" id="sbStat">${sbStatusText()}</p>
+        <p class="note">進度會自動同步。換手機或用電腦時，用同一個 Email 登入就好。</p>
+        <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn small" id="sbNow">立即同步</button><button class="btn small" id="sbOut">登出</button><button class="btn small" id="acDel">刪除帳號</button></div>
+        ${confirmDelete ? `<div class="sect" style="background:#3a1f2c;gap:8px"><p>確定要刪除帳號嗎？雲端的進度、時光機都會一起刪掉，<b>沒辦法復原</b>。</p>
+          <div class="row" style="justify-content:flex-start;gap:8px"><button class="btn small wrong" id="acDelYes">確定刪除</button><button class="btn small" id="acDelNo">取消</button></div></div>` : ""}
+        <h3 style="margin-top:14px">進度時光機</h3>
+        <p class="note">每天第一次同步時，雲端會自動保存一份前一天的進度，保留最近 ${SNAP_DAYS} 天。進度出問題時，可以回到那天。</p>
+        <button class="btn small" id="snapShow">查看最近 ${SNAP_DAYS} 天</button>
+        <div class="list" id="snapList" style="gap:8px;margin-top:8px"></div>`
+      : `<p class="note">${S.guest ? "你現在是試玩，進度只存在這支手機裡。" : ""}登入或註冊之後，進度會存到雲端，換手機也不會不見。</p>
+        <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn small" id="acIn">登入</button><button class="btn small" id="acUp">註冊（需要邀請碼）</button></div>`}
+  </section>
+  <section class="sect">
+    <h3>考試日期</h3>
+    <p class="note">${examDay() ? `考試日期：${examLabel()}（還有 ${daysLeft()} 天）` : "沒有設定考試日期，慢慢學。"}</p>
+    <div class="row" style="justify-content:flex-start"><button class="btn small" id="acExam">更改</button></div>
+  </section>
+  <section class="sect">
     <h3>每日節奏</h3>
     <label for="per">每天新單字數量（明天起生效）
-      <select id="per">${[10, 20, 30, 40].map(n => `<option value="${n}" ${st.perDay === n ? "selected" : ""}>${n} 個（兩座活火山各 ${Math.ceil(n / 2)}）</option>`).join("")}</select></label>
+      <select id="per">${[10, 20, 30, 40].map(n => `<option value="${n}" ${perDay() === n ? "selected" : ""}>${n} 個（兩座活火山各 ${Math.ceil(n / 2)}）</option>`).join("")}</select></label>
     <p class="note">設 40 就是「一天一個單元」：不管單元有幾個字，兩座活火山都會把它對半分，當天讀完。</p>
   </section>
   <section class="sect">
@@ -1334,24 +1367,6 @@ function renderSettings() {
       <textarea id="imp" placeholder="itinerary | n. | 行程表&#10;reimburse | v. | 報銷；償還"></textarea></label>
     <button class="btn small" id="doImp">加入單字</button>
     <p class="note" id="impMsg">目前自己加的單字：${(S.custom || []).length} 個</p>
-  </section>
-  <section class="sect">
-    <h3>雲端同步</h3>
-    ${!sbConfigured() ? `<p class="note">還沒設定雲端同步（需要先建立 Supabase 專案）。設定好之後，手機、Safari、電腦都會是同一份進度。</p>`
-      : SB.user ? `<p>已登入：<span class="en">${esc(SB.user.email || "")}</span></p>
-        <p class="note" id="sbStat">${sbStatusText()}</p>
-        <p class="note">進度會自動同步。換裝置或用 Safari 時，用同一個 Email 登入就好。</p>
-        <div class="row" style="justify-content:flex-start;gap:8px"><button class="btn small" id="sbNow">立即同步</button><button class="btn small" id="sbOut">登出</button></div>
-        <h3 style="margin-top:14px">進度時光機</h3>
-        <p class="note">每天第一次同步時，雲端會自動保存一份前一天的進度，保留最近 ${SNAP_DAYS} 天。進度出問題時，可以回到那天。</p>
-        <button class="btn small" id="snapShow">查看最近 ${SNAP_DAYS} 天</button>
-        <div class="list" id="snapList" style="gap:8px;margin-top:8px"></div>`
-      : `<p class="note">用 Email 和密碼登入一次，這個裝置的進度就會自動存到雲端。每支手機、Safari、主畫面 App 都各登入一次，用同一組帳號密碼。</p>
-        <form id="sbForm" class="list" style="gap:10px">
-          <label for="sbEmail">Email<input type="email" id="sbEmail" autocomplete="username" inputmode="email" placeholder="you@example.com" style="font:inherit;color:var(--ink);background:#1a2048;border:3px solid var(--line);padding:8px"></label>
-          <label for="sbPass">密碼（至少 6 個字）<input type="password" id="sbPass" autocomplete="current-password" minlength="6" style="font:inherit;color:var(--ink);background:#1a2048;border:3px solid var(--line);padding:8px"></label>
-          <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn small" type="submit" id="sbIn">登入</button><button class="btn small" type="button" id="sbUp">第一次使用：建立帳號</button></div>
-        </form>`}
   </section>
   <section class="sect">
     <h3>備份進度</h3>
@@ -1426,7 +1441,7 @@ function renderSettings() {
     st.musicName = ""; st.musicSrc = "chip"; save(); renderSettings(); musicSync();
   };
   $("foxh").onchange = e => { st.waterHour = +e.target.value; save(); toast(`玫瑰會在 ${st.waterHour}:00 等你澆水`) };
-  $("per").onchange = e => { st.perDay = +e.target.value; save(); toast("明天開始，每天 " + st.perDay + " 個新字") };
+  $("per").onchange = e => { const n = +e.target.value; st.perDay = n; setProfile({ perDay: n }); toast("明天開始，每天 " + n + " 個新字") };
   $("voice").onchange = e => { st.voice = e.target.value; save(); speak("negotiate") };
   $("rate").oninput = e => { st.rate = +e.target.value; $("rateV").textContent = st.rate.toFixed(2) + "x" };
   $("rate").onchange = () => { save(); speak("negotiate") };
@@ -1463,37 +1478,240 @@ function renderSettings() {
         } catch (e) { box.innerHTML = `<p class="note">時光機還沒設定好：要先在 Supabase 執行 supabase/snapshots.sql 那段指令。</p>` }
       };
       $("sbNow").onclick = async () => { SB.state = "syncing"; $("sbStat").textContent = sbStatusText(); await sbPull(); const el = $("sbStat"); if (el) el.textContent = sbStatusText() };
-      $("sbOut").onclick = async () => { await SB.client.auth.signOut(); SB.user = null; SB.last = 0; toast("已登出，進度仍保留在這個裝置上"); renderSettings() };
+      $("acNickSave").onclick = () => { const n = $("acNick").value.trim(); if (!n) { toast("暱稱不能空白"); return } setProfile({ nick: n }); toast("暱稱改好了") };
+      // Logging out leaves nothing of this account on the phone, so the next person to log in here starts clean.
+      $("sbOut").onclick = async () => {
+        $("sbOut").disabled = true; await sbSync();
+        if (SB.state !== "ok") { toast("最新的進度還沒同步上去，等有網路再登出", 3600); $("sbOut").disabled = false; return }
+        await SB.client.auth.signOut(); SB.user = null; SB.last = 0;
+        wipeLocal(); toast("已登出"); go("welcome");
+      };
+      $("acDel").onclick = () => { confirmDelete = true; renderSettings() };
+      if (confirmDelete) {
+        $("acDelNo").onclick = () => { confirmDelete = false; renderSettings() };
+        $("acDelYes").onclick = async () => {
+          $("acDelYes").disabled = true;
+          const { error } = await SB.client.rpc("delete_my_account");
+          if (error) { toast("刪除沒有成功，請稍後再試", 3600); $("acDelYes").disabled = false; return }
+          confirmDelete = false; await SB.client.auth.signOut().catch(() => { }); SB.user = null;
+          wipeLocal(); toast("帳號已經刪除了"); go("welcome");
+        };
+      }
     } else {
-      const creds = () => {
-        const email = $("sbEmail").value.trim(), password = $("sbPass").value;
-        if (!/^\S+@\S+\.\S+$/.test(email)) { toast("請輸入正確的 Email"); return null }
-        if (password.length < 6) { toast("密碼至少要 6 個字"); return null }
-        return { email, password };
-      };
-      $("sbForm").onsubmit = async e => {
-        e.preventDefault(); const c = creds(); if (!c) return;
-        $("sbIn").disabled = true;
-        const { error } = await SB.client.auth.signInWithPassword(c);
-        $("sbIn").disabled = false;
-        if (error) { toast(/invalid/i.test(error.message || "") ? "Email 或密碼不對。第一次使用請按「建立帳號」" : "登入失敗：" + error.message); return }
-        toast("登入成功，開始同步");
-      };
-      $("sbUp").onclick = async () => {
-        const c = creds(); if (!c) return;
-        $("sbUp").disabled = true;
-        const { data, error } = await SB.client.auth.signUp(c);
-        $("sbUp").disabled = false;
-        if (error) { toast(/registered|exists/i.test(error.message || "") ? "這個 Email 已經有帳號了，直接按「登入」" : "建立失敗：" + error.message); return }
-        if (!data.session) { toast("帳號建立了，但 Supabase 還開著「Confirm email」，請先把它關掉再登入"); return }
-        toast("帳號建立好了，開始同步");
-      };
+      $("acIn").onclick = () => { authMode = "in"; go("auth") };
+      $("acUp").onclick = () => { authMode = "up"; go("auth") };
     }
   }
+  $("acExam").onclick = () => go("setup");
   $("copyCode").onclick = () => copyBackup(null, $("code"));
   $("restore").onclick = () => { try { importCode($("code").value); toast("進度已還原"); go("home") } catch (e) { toast("備份碼看起來不完整，請重新複製一次") } };
   if (confirmReset) { $("resetNo").onclick = () => { confirmReset = false; renderSettings() }; $("resetYes").onclick = () => { const keep = S.settings; S = fresh(); S.settings = keep; S.installHidden = true; confirmReset = false; save(); go("home") } }
   else $("reset").onclick = () => { confirmReset = true; renderSettings() };
+}
+
+/* ---------- 開場、登入、第一次設定 ----------
+   Every fresh start opens on the title screen; its one tap also lets the music start. Then: no account and no
+   progress → welcome (log in / sign up with the invite code / try as a guest); no profile yet → the short setup and
+   story; otherwise straight to the planet. Returning from the background never shows the title again. */
+let authMode = "in", storyStep = 0, titleBusy = false;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Forget this device's progress (after logout / account deletion); sound settings stay with the phone.
+function wipeLocal() { const keep = S.settings; S = fresh(); S.settings = keep; byIdCache.clear(); try { localStorage.setItem(LS, JSON.stringify(S)); localStorage.removeItem("b612.musicPos") } catch (e) { } }
+function setProfile(o) { S.profile = Object.assign({ nick: "", exam: null, perDay: 40, setup: false }, S.profile || {}, o, { t: Date.now() }); save() }
+async function sbSync() {   // wait for a sync already running, then do one more so the account's progress is here
+  if (!SB.user) return;
+  for (let i = 0; i < 60 && SB.busy; i++) await sleep(100);
+  await sbPull();
+}
+function route() {
+  if (!SB.user && !S.guest && !Object.keys(S.words).length) return go("welcome");
+  if (!S.profile || !S.profile.setup) return go("setup");
+  if (!S.storySeen) { storyStep = 0; return go("story") }
+  go("home");
+}
+function nickName() { return (S.profile && S.profile.nick) || "" }
+function fieldHtml(id, label, type, attrs = "") { return `<label for="${id}">${label}<input class="field" type="${type}" id="${id}" ${attrs}></label>` }
+
+function renderTitle() {
+  const n = nickName();
+  app.innerHTML = `
+  <button class="title-screen" id="titleGo" aria-label="點一下開始">
+    <canvas class="scene" id="scene" width="${W}" height="${H}" aria-hidden="true"></canvas>
+    <span class="title-name">B612</span>
+    <span class="title-sub">單字星球</span>
+    <span class="title-hello">${n ? `歡迎回來，${esc(n)}` : "&nbsp;"}</span>
+    <span class="title-tap blink" id="titleTap">點一下開始</span>
+  </button>
+  <p class="note" style="text-align:center">${esc(APP_VERSION)}</p>`;
+  startAnim(document.getElementById("scene"), skyStage());
+  document.getElementById("titleGo").onclick = async () => {
+    if (titleBusy) return; titleBusy = true;
+    try {
+      if (SB.client) {
+        const { data } = await SB.client.auth.getSession();
+        SB.user = data && data.session ? data.session.user : null;
+        if (SB.user) { const t = document.getElementById("titleTap"); if (t) { t.textContent = "正在同步進度⋯"; t.classList.remove("blink") } await sbSync() }
+      }
+    } catch (e) { }
+    titleBusy = false; route();
+  };
+}
+
+function renderWelcome() {
+  app.innerHTML = `
+  <div class="stage"><canvas class="scene" id="scene" width="${W}" height="${H}" aria-hidden="true"></canvas></div>
+  <section class="sect" style="text-align:center">
+    <h3 style="font-size:18px">歡迎來到 B612</h3>
+    <p class="note">一顆很小的星球，每天清三座火山，把單字一個一個馴養成星星。</p>
+    <div class="list">
+      <button class="btn gold center" id="wIn">登入</button>
+      <button class="btn center" id="wUp">註冊（需要邀請碼）</button>
+      <button class="btn center" id="wGuest">先試玩看看</button>
+    </div>
+    <p class="note">試玩的進度只存在這支手機裡；之後註冊，進度會一起帶過去。</p>
+  </section>`;
+  startAnim(document.getElementById("scene"), 0);
+  document.getElementById("wIn").onclick = () => { authMode = "in"; go("auth") };
+  document.getElementById("wUp").onclick = () => { authMode = "up"; go("auth") };
+  document.getElementById("wGuest").onclick = () => { S.guest = true; save(); route() };
+}
+
+function renderAuth() {
+  const m = authMode, $ = id => document.getElementById(id);
+  const head = { in: "登入", up: "註冊", forgot: "忘記密碼" }[m];
+  app.innerHTML = `
+  <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="返回">✕</button><h2 style="font-size:18px">${head}</h2></div>
+  <form class="sect" id="authForm">
+    ${m === "up" ? fieldHtml("aNick", "暱稱（小王子會這樣叫你）", "text", 'maxlength="12" autocomplete="nickname"') : ""}
+    ${fieldHtml("aEmail", "Email", "email", 'autocomplete="username" inputmode="email" placeholder="you@example.com"')}
+    ${m !== "forgot" ? fieldHtml("aPass", "密碼（至少 6 個字）", "password", `minlength="6" autocomplete="${m === "up" ? "new-password" : "current-password"}"`) : ""}
+    ${m === "up" ? fieldHtml("aCode", "邀請碼（跟邀請你的朋友拿）", "text", 'autocapitalize="characters" autocomplete="off"') : ""}
+    ${m === "forgot" ? `<p class="note">輸入註冊時的 Email，會收到一封重設密碼的信。點信裡的連結，就能設定新密碼。</p>` : ""}
+    <button class="btn gold center" type="submit" id="aGo">${{ in: "登入", up: "建立帳號", forgot: "寄重設信給我" }[m]}</button>
+    <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap">
+      ${m !== "in" ? `<button class="btn small" type="button" data-mode="in">我有帳號，去登入</button>` : `<button class="btn small" type="button" data-mode="up">還沒有帳號？註冊</button><button class="btn small" type="button" data-mode="forgot">忘記密碼</button>`}
+    </div>
+  </form>`;
+  $("back").onclick = () => go(SB.user || S.guest || Object.keys(S.words).length ? "settings" : "welcome");
+  app.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { authMode = b.dataset.mode; renderAuth() });
+  $("authForm").onsubmit = async e => {
+    e.preventDefault();
+    if (!SB.client) { toast("現在連不上帳號系統，請檢查網路"); return }
+    const email = $("aEmail").value.trim(), password = $("aPass") ? $("aPass").value : "";
+    if (!/^\S+@\S+\.\S+$/.test(email)) { toast("請輸入正確的 Email"); return }
+    if (m !== "forgot" && password.length < 6) { toast("密碼至少要 6 個字"); return }
+    const btn = $("aGo"); btn.disabled = true;
+    try {
+      if (m === "forgot") {
+        const { error } = await SB.client.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+        if (error) throw error;
+        toast("重設信寄出了，請到信箱收信", 4000); authMode = "in"; renderAuth(); return;
+      }
+      if (m === "up") {
+        const nick = $("aNick").value.trim(), invite = $("aCode").value.trim().toUpperCase();
+        if (!nick) { toast("取個暱稱吧"); btn.disabled = false; return }
+        if (!invite) { toast("請輸入邀請碼"); btn.disabled = false; return }
+        const { data, error } = await SB.client.auth.signUp({ email, password, options: { data: { invite, nick } } });
+        if (error) throw error;
+        if (!data.session) { toast("帳號建立了，請直接登入"); authMode = "in"; renderAuth(); return }
+        SB.user = data.session.user;
+        setProfile({ nick });
+      } else {
+        const { data, error } = await SB.client.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        SB.user = data.user;
+      }
+      S.guest = false;
+      btn.textContent = "正在同步進度⋯";
+      await sbSync();
+      toast(m === "up" ? "帳號建立好了" : "登入成功", 1800);
+      route();
+    } catch (err) {
+      const msg = (err && err.message) || "";
+      toast(/database error|invite/i.test(msg) ? "邀請碼不對，請再確認一次"
+        : /registered|exists/i.test(msg) ? "這個 Email 已經註冊過了，直接登入就好"
+        : /invalid/i.test(msg) ? "Email 或密碼不對"
+        : /rate|seconds/i.test(msg) ? "太多次了，請過幾分鐘再試"
+        : "沒有成功：" + msg, 3600);
+      const b2 = $("aGo"); if (b2) b2.disabled = false;
+    }
+  };
+}
+
+function renderReset() {
+  app.innerHTML = `
+  <div class="qtop" style="grid-template-columns:1fr"><h2 style="font-size:18px">設定新密碼</h2></div>
+  <form class="sect" id="rsForm">
+    ${fieldHtml("rsPass", "新密碼（至少 6 個字）", "password", 'minlength="6" autocomplete="new-password"')}
+    <button class="btn gold center" type="submit" id="rsGo">儲存新密碼</button>
+  </form>`;
+  document.getElementById("rsForm").onsubmit = async e => {
+    e.preventDefault();
+    const password = document.getElementById("rsPass").value;
+    if (password.length < 6) { toast("密碼至少要 6 個字"); return }
+    const { error } = await SB.client.auth.updateUser({ password });
+    if (error) { toast("沒有成功：" + error.message, 3600); return }
+    toast("新密碼設定好了"); history.replaceState(null, "", location.pathname);
+    await sbSync(); route();
+  };
+}
+
+function renderSetup() {
+  const p = S.profile || {}, t = today(), fmt = n => new Date(n * 864e5).toISOString().slice(0, 10);
+  const hasExam = p.exam !== null && p.exam !== undefined ? !!p.exam : true;
+  app.innerHTML = `
+  <div class="qtop" style="grid-template-columns:1fr"><h2 style="font-size:18px">出發前，先告訴小王子幾件事</h2></div>
+  <form class="sect" id="suForm">
+    ${fieldHtml("suNick", "你的暱稱", "text", `maxlength="12" value="${esc(p.nick || "")}" autocomplete="nickname"`)}
+    <fieldset class="list" style="border:0;padding:0;margin:0;gap:8px">
+      <legend style="margin-bottom:6px">有要考試嗎？</legend>
+      <label class="opt"><input type="radio" name="suExam" value="yes" ${hasExam ? "checked" : ""}> 有，考試日期是
+        <input class="field" type="date" id="suDate" min="${fmt(t + 1)}" value="${p.exam ? fmt(p.exam) : ""}"></label>
+      <label class="opt"><input type="radio" name="suExam" value="no" ${hasExam ? "" : "checked"}> 沒有，慢慢學就好</label>
+      <p class="note">有考試日期的話，複習會在考前安排完，主畫面也會倒數。</p>
+    </fieldset>
+    <label for="suPace">學習步調
+      <select id="suPace">${[[40, "一天一個單元（約 40 字，兩座火山對半分）"], [30, "每天 30 個新字"], [20, "每天 20 個新字"], [10, "每天 10 個新字"]].map(([n, l]) => `<option value="${n}" ${(p.perDay || 40) === n ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <button class="btn gold center" type="submit">完成，出發！</button>
+  </form>`;
+  const $ = id => document.getElementById(id);
+  $("suDate").onfocus = () => { app.querySelector('[name="suExam"][value="yes"]').checked = true };
+  $("suForm").onsubmit = e => {
+    e.preventDefault();
+    const nick = $("suNick").value.trim(), yes = app.querySelector('[name="suExam"]:checked').value === "yes";
+    if (!nick) { toast("取個暱稱吧"); return }
+    let exam = 0;
+    if (yes) {
+      const v = $("suDate").value; if (!v) { toast("請選考試日期，或選「沒有」"); return }
+      const [y, mo, d] = v.split("-").map(Number); exam = dayNum(new Date(y, mo - 1, d));
+      if (exam <= t) { toast("考試日期要在今天之後"); return }
+    }
+    const pace = +$("suPace").value; S.settings.perDay = pace;
+    setProfile({ nick, exam, perDay: pace, setup: true });
+    route();
+  };
+}
+
+const STORY = [
+  { img: "prince", text: "這是 B612，一顆比房子大不了多少的星球。小王子住在這裡，還有一朵很驕傲的玫瑰。" },
+  { img: "volHot", text: "每天早上，火山都會冒煙。兩座活火山裡藏著新單字，死火山裡是該複習的字。把三座都清乾淨，就能看到夕陽。" },
+  { img: "tree", text: "忘了複習的單字會長成猴麵包樹。要趁它們還小的時候拔掉，不然整顆星球都會被撐破。" },
+  { img: "mini", text: "每個你真正記住的單字，都會變成夜空裡的一顆星星。累積夠多，就能出發去拜訪其他星球。" },
+];
+function renderStory() {
+  const s = STORY[storyStep], last = storyStep === STORY.length - 1, n = nickName();
+  app.innerHTML = `
+  <section class="sect story enter" style="text-align:center;align-items:center">
+    <canvas id="storyImg" width="40" height="40" style="width:120px;height:120px;image-rendering:pixelated" aria-hidden="true"></canvas>
+    <p style="font-size:16px">${storyStep === 0 && n ? `${esc(n)}，你好！<br>` : ""}${esc(s.text)}</p>
+    <p class="note">${storyStep + 1} / ${STORY.length}</p>
+    <button class="btn gold center" id="stNext">${last ? "降落到 B612" : "下一步"}</button>
+    ${last ? "" : `<button class="btn small" id="stSkip">跳過</button>`}
+  </section>`;
+  drawIcon(document.getElementById("storyImg"), SPR[s.img], 3);
+  const done = () => { S.storySeen = true; save(); go("home") };
+  document.getElementById("stNext").onclick = () => { if (last) done(); else { storyStep++; renderStory() } };
+  const sk = document.getElementById("stSkip"); if (sk) sk.onclick = done;
 }
 
 function noteSvg() { return `<svg width="20" height="20" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="4" y="1" width="1" height="6"/><rect x="5" y="1" width="3" height="1"/><rect x="7" y="2" width="1" height="4"/><rect x="2" y="6" width="3" height="2"/><rect x="5" y="5" width="3" height="2"/></g><rect class="slash" x="0" y="0" width="1" height="1" fill="none"/></svg>` }

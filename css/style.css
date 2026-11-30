@@ -155,3 +155,18 @@ textarea{min-height:110px;font-family:var(--font-en);font-size:14px;resize:verti
 .cloze{font-family:var(--font-word);font-size:18px;line-height:1.6;margin:4px 0;text-align:left}
 .cloze .gap{display:inline-block;min-width:4em;border-bottom:2px solid #f2c14e;text-align:center;color:#f2c14e;font-weight:700}
 .cloze .gap.ok{color:#9be38a;border-color:#9be38a}.cloze .gap.no{color:#ffb3c0;border-color:#ffb3c0}
+
+/* 開場畫面與表單 */
+.title-screen{all:unset;box-sizing:border-box;width:100%;min-height:calc(100dvh - 80px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;text-align:center}
+.title-screen .scene{width:100%;max-width:440px;margin-bottom:10px}
+.title-name{font-family:var(--font-en);font-weight:600;font-size:52px;line-height:1;color:var(--gold);letter-spacing:.08em;text-shadow:0 4px 0 var(--line)}
+.title-sub{font-size:18px;letter-spacing:.4em;color:var(--ink)}
+.title-hello{font-size:14px;color:var(--muted);min-height:1.5em;margin-top:8px}
+.title-tap{margin-top:18px;font-size:15px;color:var(--gold)}
+.blink{animation:blink 1.4s steps(2,start) infinite}
+@keyframes blink{to{visibility:hidden}}
+.field{font:inherit;color:var(--ink);background:#1a2048;border:3px solid var(--line);padding:8px;border-radius:0;width:100%;box-sizing:border-box;margin-top:4px}
+.sect label.opt{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px;text-align:left}
+.opt input[type=radio]{width:18px;height:18px;margin:0;accent-color:var(--gold)}
+.opt .field{width:auto;flex:1;min-width:150px;margin-top:0}
+@media (prefers-reduced-motion:reduce){.blink{animation:none}}
