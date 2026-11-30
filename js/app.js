@@ -251,7 +251,7 @@ const BANKS = [
     decks: () => DECKS.filter(d => d.id === "d1" || d.id === "d2" || /^b\d+$/.test(d.id)) },
   { id: "topic", name: "多益主題單字", star: "狐狸座", sprite: "fox", desc: "照多益常考的職場情境分：辦公室、會議、行銷、客服、採購、財務、出差、物流。不需要任何書。",
     decks: () => DECKS.filter(d => /^d([3-9]|10)$/.test(d.id)) },
-  { id: "movie", name: "電影單字", star: "帽子座", sprite: "boa", desc: "從電影台詞裡學單字，輕鬆一點的選擇。",
+  { id: "movie", name: "電影單字", star: "帽子座", sprite: "boa", desc: "40 個多益常見字，每個字都配一部片名裡就有這個字的電影，例如 pursuit →《當幸福來敲門》。輕鬆一點的選擇。",
     decks: () => DECKS.filter(d => d.id === "d0") },
 ];
 const CANON = new Map(); BOOK_WORDS.forEach(w => CANON.set(w.w.toLowerCase(), w.id));
