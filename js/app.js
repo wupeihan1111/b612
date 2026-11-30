@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 克漏字銀河版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 我的曲子版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -356,7 +356,7 @@ const SONG = [   // [bass, chord tones, melody [step, midi, length in eighths]] 
 ];
 /* The waltz is a real audio file in the site (audio/*.m4a, rendered from SONG), looped by an <audio> element that
    lives in the page. That is the most dependable way to get sound in an iPhone home-screen app. */
-const BGM = { el: null, chipUrl: ["audio/b612-waltz.m4a", "audio/b612-waltz-night.m4a"], blob: null, customUrl: null, night: false, ducked: false, err: "" };
+const BGM = { el: null, chipUrl: ["audio/b612-waltz.m4a", "audio/b612-waltz-night.m4a"], mineUrl: "audio/my-song.m4a", blob: null, customUrl: null, night: false, ducked: false, err: "" };
 function customReady() { return S.settings.musicSrc === "custom" && BGM.blob }
 function musicWanted() { return S.settings.music && audioUnlocked && !document.hidden && view !== "learn" && view !== "quiz" }
 /* Two ways to play: a hidden <audio> element (Safari), or a looping Web Audio buffer on the same engine as the
@@ -396,7 +396,7 @@ function mediaEl() {
 function musicSync() {
   BGM.night = !!(S.today && skyStage() === 3);
   if (customReady() && !BGM.customUrl) BGM.customUrl = URL.createObjectURL(BGM.blob);
-  const src = customReady() ? BGM.customUrl : (BGM.chipUrl[BGM.night ? 1 : 0] || BGM.chipUrl[0]);
+  const src = customReady() ? BGM.customUrl : S.settings.musicSrc === "mine" ? BGM.mineUrl : (BGM.chipUrl[BGM.night ? 1 : 0] || BGM.chipUrl[0]);
   const want = musicWanted() && src;
   if (BGM.engine === "wa") {
     if (BGM.el && !BGM.el.paused) BGM.el.pause();
@@ -1254,7 +1254,7 @@ function renderSettings() {
     <label style="flex-direction:row;align-items:center;gap:8px" for="mus"><input type="checkbox" id="mus" ${st.music ? "checked" : ""}> 播放背景音樂（清火山時會自動暫停）</label>
     <label for="mvol">音量（iPhone 請用側邊音量鍵調整） <input type="range" id="mvol" min="0.1" max="1" step="0.05" value="${st.musicVol}"></label>
     <label for="msrc">曲目
-      <select id="msrc"><option value="chip" ${st.musicSrc !== "custom" ? "selected" : ""}>B612 原創小曲（8-bit 音樂盒）</option>${st.musicName ? `<option value="custom" ${st.musicSrc === "custom" ? "selected" : ""}>我的音樂：${esc(st.musicName)}</option>` : ""}</select></label>
+      <select id="msrc"><option value="chip" ${st.musicSrc !== "custom" && st.musicSrc !== "mine" ? "selected" : ""}>B612 原創小曲（8-bit 音樂盒）</option><option value="mine" ${st.musicSrc === "mine" ? "selected" : ""}>我做的曲子</option>${st.musicName ? `<option value="custom" ${st.musicSrc === "custom" ? "selected" : ""}>我的音樂：${esc(st.musicName)}</option>` : ""}</select></label>
     <div class="row" style="justify-content:flex-start;flex-wrap:wrap"><label class="btn small" for="mfile" style="display:inline-block;cursor:pointer">選擇手機裡的音樂檔</label>
       <input type="file" id="mfile" accept="audio/*" hidden>
       ${st.musicName ? `<button class="btn small" id="mdel">移除我的音樂</button>` : ""}</div>
