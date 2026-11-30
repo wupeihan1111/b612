@@ -407,9 +407,9 @@ function waLoad(url) {
 // remember where each song was, so pausing for a quiz picks up from the same spot instead of starting over
 /* The spot is also kept in sessionStorage, so it survives iPhone reloading the page after a short swipe away.
    sessionStorage is emptied when the page is really closed (swiped away in the app switcher), and anything older
-   than 15 minutes is ignored too, so a fresh start begins the song from the top. */
+   than 10 minutes is ignored too, so a fresh start begins the song from the top. */
 const songKey = url => url && url.startsWith("blob:") ? "custom" : url;
-const MUSIC_RESUME_MS = 15 * 60 * 1000;
+const MUSIC_RESUME_MS = 10 * 60 * 1000;
 try { localStorage.removeItem("b612.musicPos") } catch (e) { }   // older versions kept it forever
 BGM.waPos = (() => {
   try { const o = JSON.parse(sessionStorage.getItem("b612.musicPos")); return o && Date.now() - (o.at || 0) < MUSIC_RESUME_MS ? o.pos || {} : {} } catch (e) { return {} }
