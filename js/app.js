@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-01 · 同步修正版 2";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-01 · 標題修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -345,7 +345,15 @@ function streak() {
 }
 function daysLeft() { const E = examDay(); return E ? Math.max(0, E - today()) : null }
 function examLabel() { const E = examDay(); if (!E) return ""; const d = new Date(E * 864e5); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}` }
-function currentDeck() { const p = unitPool(); if (!p.length) return bankById(bankId()).star + "完整亮起了"; const u = unitOf(p[0]); return u ? u.title : "我的單字" }
+// The header names what today's new-word volcanoes teach: "Day 3 · 一般工作（1）", or "Day 3＋Day 4" when a day
+// finishes the tail of one unit together with the next. Once both are cleared it names the next unit.
+function currentDeck() {
+  const T = S.today, ids = T && !T.temp && !(T.done[0] && T.done[1]) ? [...T.v1, ...T.v2] : unitPool();
+  if (!ids.length) return bankById(bankId()).star + "完整亮起了";
+  const units = [...new Set(ids.map(id => unitOf(id)).filter(Boolean))];
+  if (units.length > 1) return volLabel(ids);
+  return units[0] ? units[0].title : "我的單字";
+}
 
 /* ---------- 發音 ---------- */
 let voices = [];
