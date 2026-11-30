@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 開場登入版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 開場故事版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -85,7 +85,7 @@ function toast(msg, ms = 2600) { const t = document.getElementById("toast"); t.t
 
 /* ---------- 進度存檔 ---------- */
 const LS = "b612.v2";
-function fresh() { return { v: 2, words: {}, today: null, sunsets: [], visited: [], foxDays: [], roseDays: [], shieldDay: null, landing: null, settings: { perDay: 40, rate: 0.9, voice: "", sfx: true, waterHour: 21, music: true, musicVol: 0.5, musicSrc: "chip", musicName: "" }, custom: [], installHidden: false, guest: false, profile: null, storySeen: false, updatedAt: 0 } }
+function fresh() { return { v: 2, words: {}, today: null, sunsets: [], visited: [], foxDays: [], roseDays: [], shieldDay: null, landing: null, settings: { perDay: 40, rate: 0.9, voice: "", sfx: true, waterHour: 21, music: true, musicVol: 0.5, musicSrc: "mine", musicName: "" }, custom: [], installHidden: false, guest: false, profile: null, storySeen: false, updatedAt: 0 } }
 function migrate(st) {
   // Fox affinity from before the fox moved to Earth becomes rose affinity; the fox hour becomes the watering hour.
   if (st.foxDays && st.foxDays.length) { st.roseDays = [...new Set([...(st.roseDays || []), ...st.foxDays])].sort((a, b) => a - b); st.foxDays = [] }
@@ -1335,7 +1335,7 @@ function renderSettings() {
     <label style="flex-direction:row;align-items:center;gap:8px" for="mus"><input type="checkbox" id="mus" ${st.music ? "checked" : ""}> 播放背景音樂（清火山時會自動暫停）</label>
     <label for="mvol">音量（iPhone 請用側邊音量鍵調整） <input type="range" id="mvol" min="0.1" max="1" step="0.05" value="${st.musicVol}"></label>
     <label for="msrc">曲目
-      <select id="msrc"><option value="chip" ${st.musicSrc !== "custom" && st.musicSrc !== "mine" ? "selected" : ""}>B612 原創小曲（8-bit 音樂盒）</option><option value="mine" ${st.musicSrc === "mine" ? "selected" : ""}>小王子</option>${st.musicName ? `<option value="custom" ${st.musicSrc === "custom" ? "selected" : ""}>我的音樂：${esc(st.musicName)}</option>` : ""}</select></label>
+      <select id="msrc"><option value="mine" ${st.musicSrc === "mine" ? "selected" : ""}>小王子</option><option value="chip" ${st.musicSrc !== "custom" && st.musicSrc !== "mine" ? "selected" : ""}>八音盒（比較安靜）</option>${st.musicName ? `<option value="custom" ${st.musicSrc === "custom" ? "selected" : ""}>我的音樂：${esc(st.musicName)}</option>` : ""}</select></label>
     <div class="row" style="justify-content:flex-start;flex-wrap:wrap"><label class="btn small" for="mfile" style="display:inline-block;cursor:pointer">選擇手機裡的音樂檔</label>
       <input type="file" id="mfile" accept="audio/*" hidden>
       ${st.musicName ? `<button class="btn small" id="mdel">移除我的音樂</button>` : ""}</div>
@@ -1377,6 +1377,7 @@ function renderSettings() {
     <button class="btn small" id="restore">用備份碼還原</button>
   </section>
   <div class="sect" style="align-items:center;text-align:center;gap:8px">
+    <button class="btn small" id="replayStory">重看開場故事</button>
     <p class="note">B612 版本：${APP_VERSION}</p>
     <div class="row" style="justify-content:center;gap:8px"><button class="btn small" id="chkUpd">檢查更新</button><button class="btn small" id="forceUpd">強制更新</button></div>
     <p class="note">強制更新會清掉 App 暫存的舊檔案再重新下載，進度不會受影響。</p>
@@ -1503,6 +1504,7 @@ function renderSettings() {
     }
   }
   $("acExam").onclick = () => go("setup");
+  $("replayStory").onclick = () => { storyStep = 0; go("story") };
   $("copyCode").onclick = () => copyBackup(null, $("code"));
   $("restore").onclick = () => { try { importCode($("code").value); toast("進度已還原"); go("home") } catch (e) { toast("備份碼看起來不完整，請重新複製一次") } };
   if (confirmReset) { $("resetNo").onclick = () => { confirmReset = false; renderSettings() }; $("resetYes").onclick = () => { const keep = S.settings; S = fresh(); S.settings = keep; S.installHidden = true; confirmReset = false; save(); go("home") } }
@@ -1672,9 +1674,13 @@ function renderSetup() {
     </fieldset>
     <label for="suPace">學習步調
       <select id="suPace">${[[40, "一天一個單元（約 40 字，兩座火山對半分）"], [30, "每天 30 個新字"], [20, "每天 20 個新字"], [10, "每天 10 個新字"]].map(([n, l]) => `<option value="${n}" ${(p.perDay || 40) === n ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label for="suMusic">背景音樂
+      <select id="suMusic">${[["mine", "小王子"], ["chip", "八音盒（比較安靜）"], ["off", "先不要音樂"]].map(([v, l]) => `<option value="${v}" ${(S.settings.music ? (S.settings.musicSrc === "chip" ? "chip" : "mine") : "off") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <p class="note">想安靜一點可以選八音盒。之後也可以在設定裡換。</p>
     <button class="btn gold center" type="submit">完成，出發！</button>
   </form>`;
   const $ = id => document.getElementById(id);
+  $("suMusic").onchange = e => { const v = e.target.value; S.settings.music = v !== "off"; if (v !== "off") S.settings.musicSrc = v; save(); musicSync() };
   $("suDate").onfocus = () => { app.querySelector('[name="suExam"][value="yes"]').checked = true };
   $("suForm").onsubmit = e => {
     e.preventDefault();
@@ -1695,10 +1701,33 @@ function renderSetup() {
 const STORY = [
   { img: "prince", text: "這是 B612，一顆比房子大不了多少的星球。小王子住在這裡，還有一朵很驕傲的玫瑰。" },
   { img: "volHot", text: "每天早上，火山都會冒煙。兩座活火山裡藏著新單字，死火山裡是該複習的字。把三座都清乾淨，就能看到夕陽。" },
-  { img: "tree", text: "忘了複習的單字會長成猴麵包樹。要趁它們還小的時候拔掉，不然整顆星球都會被撐破。" },
-  { img: "mini", text: "每個你真正記住的單字，都會變成夜空裡的一顆星星。累積夠多，就能出發去拜訪其他星球。" },
+  { img: "tree", text: "學過的單字到了該複習的那天，如果沒有複習，就會長成猴麵包樹。拖越久長越大，要趁它們還小的時候拔掉，不然整顆星球都會被撐破。" },
+  { img: "star", text: "每個你真正記住的單字，都會變成夜空裡的一顆星星。累積夠多，就能出發去拜訪其他星球。" },
 ];
+// Story pictures: the volcano puffs smoke, the star twinkles.
+const STAR_BIG = ["....y....", "....y....", "...yhy...", "..yhFhy..", "yyhFwFhyy", "..yhFhy..", "...yhy...", "....y....", "....y...."];
+const STAR_SMALL = [".........", ".........", "....y....", "...yhy...", "..yhwhy..", "...yhy...", "....y....", ".........", "........."];
+function drawStory(cv, img, tk) {
+  const ctx = cv.getContext("2d"); ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, cv.width, cv.height);
+  if (img === "star") {
+    const big = tk % 8 < 5; spr(ctx, big ? STAR_BIG : STAR_SMALL, 11, 11, 2);
+    [[6, 8, 0], [32, 10, 3], [8, 31, 5], [31, 30, 2]].forEach(([x, y, k]) => { if ((tk + k) % 7 < 3) { ctx.fillStyle = PAL.w; ctx.fillRect(x, y, 1, 1) } });
+    return;
+  }
+  const rows = SPR[img], sc = 3, w = rows[0].length * sc, h = rows.length * sc, x = Math.floor((cv.width - w) / 2), y = cv.height - h - 1;
+  if (img === "volHot") {
+    const cx = x + Math.floor(rows[0].length / 2) * sc;
+    for (let i = 0; i < 4; i++) {
+      const ph = (tk + i * 4) % 16, py = Math.round(y - 1 - ph * 1.5), px = Math.round(cx + 1 + Math.sin((tk + i * 4) / 3) * 2 + ph * 0.4);
+      ctx.globalAlpha = Math.max(0.15, 1 - ph / 16); ctx.fillStyle = ph < 6 ? "#d8d5e6" : "#a9a6bc";
+      const r = 3 + Math.floor(ph / 4); ctx.fillRect(px - Math.floor(r / 2), py - r, r, r);
+    }
+    ctx.globalAlpha = 1;
+  }
+  spr(ctx, rows, x, y, sc);
+}
 function renderStory() {
+  cancelAnimationFrame(anim); anim = null;
   const s = STORY[storyStep], last = storyStep === STORY.length - 1, n = nickName();
   app.innerHTML = `
   <section class="sect story enter" style="text-align:center;align-items:center">
@@ -1708,8 +1737,12 @@ function renderStory() {
     <button class="btn gold center" id="stNext">${last ? "降落到 B612" : "下一步"}</button>
     ${last ? "" : `<button class="btn small" id="stSkip">跳過</button>`}
   </section>`;
-  drawIcon(document.getElementById("storyImg"), SPR[s.img], 3);
-  const done = () => { S.storySeen = true; save(); go("home") };
+  const cv = document.getElementById("storyImg");
+  if (s.img === "volHot" || s.img === "star") {
+    let tk = 0, last = 0; const loop = ts => { if (ts - last > 140) { last = ts; drawStory(cv, s.img, tk++) } anim = requestAnimationFrame(loop) };
+    drawStory(cv, s.img, 0); if (!matchMedia("(prefers-reduced-motion: reduce)").matches) anim = requestAnimationFrame(loop);
+  } else drawIcon(cv, SPR[s.img], 3);
+  const done = () => { cancelAnimationFrame(anim); anim = null; S.storySeen = true; save(); go("home") };
   document.getElementById("stNext").onclick = () => { if (last) done(); else { storyStep++; renderStory() } };
   const sk = document.getElementById("stSkip"); if (sk) sk.onclick = done;
 }
