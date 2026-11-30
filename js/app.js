@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 音樂跟帳號版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · Android 說明版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -864,6 +864,7 @@ function startAnim(cv, sunset, journey) {
   frame();
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) anim = requestAnimationFrame(loop);
 }
+function isAndroid() { return /android/i.test(navigator.userAgent) }
 function isStandalone() { return window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches }
 
 function v3List() {
@@ -940,8 +941,9 @@ function renderHome() {
   </div>` : ""}
   ${showInstall ? `<div class="install">
     <div class="row"><b>把 B612 放到手機主畫面</b><button class="btn small" id="hideInstall" aria-label="不再顯示">✕</button></div>
-    <span>用 Safari 打開這個網站 → 點下方「分享」→「加入主畫面」。之後點主畫面上的圖示就能打開 B612。</span>
-    <span class="note">如果看到「以網頁 App 打開」的選項，請把它關掉，音樂和發音才會正常。</span>
+    ${isAndroid() ? `<span>用 Chrome 打開這個網站 → 點右上角「⋮」→「加到主畫面」（有些手機叫「安裝應用程式」）。之後點主畫面上的圖示就能打開 B612。</span>`
+      : `<span>用 Safari 打開這個網站 → 點下方「分享」→「加入主畫面」。之後點主畫面上的圖示就能打開 B612。</span>
+    <span class="note">如果看到「以網頁 App 打開」的選項，請把它關掉，音樂和發音才會正常。</span>`}
   </div>` : ""}
   <nav class="nav">
     <button class="btn" data-go="cards">星空圖鑑</button>
