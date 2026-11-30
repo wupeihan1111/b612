@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 主畫面整理版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 音樂跟帳號版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -96,6 +96,14 @@ function migrate(st) {
 }
 function load() { try { const r = localStorage.getItem(LS); if (r) { const o = migrate(JSON.parse(r)); return Object.assign(fresh(), o, { settings: Object.assign(fresh().settings, o.settings) }) } } catch (e) { } return fresh() }
 let S = load();
+/* Music on/off, track and volume follow the account: they live in S.profile.music, which syncs like the nickname.
+   A song picked from this phone's files stays on this phone, so another device falls back to 小王子. */
+function saveMusic() { S.profile = Object.assign({ nick: "", exam: null, perDay: 40, setup: false }, S.profile || {}, { music: { on: !!S.settings.music, src: S.settings.musicSrc, vol: S.settings.musicVol }, t: Date.now() }); save() }
+function applyAccountMusic() {
+  const m = S.profile && S.profile.music; if (!m) return;
+  S.settings.music = !!m.on; if (m.vol) S.settings.musicVol = m.vol;
+  S.settings.musicSrc = m.src === "custom" && !S.settings.musicName ? "mine" : (m.src || "mine");
+}
 function save() { S.updatedAt = Date.now(); try { localStorage.setItem(LS, JSON.stringify(S)) } catch (e) { toast("存檔失敗：瀏覽器不允許儲存資料，請關閉無痕模式。") } sbSchedulePush() }
 function exportCode() { return btoa(unescape(encodeURIComponent(JSON.stringify(S)))) }
 function importCode(code) {
@@ -181,7 +189,7 @@ async function sbPull() {
     const merged = remote ? mergeStates(S, migrate(remote)) : S;
     const localChanged = syncKey(merged) !== syncKey(S), remoteChanged = !remote || syncKey(merged) !== syncKey(remote);
     if (localChanged && sbSafeToSwap()) {
-      S = merged; byIdCache.clear();
+      S = merged; byIdCache.clear(); applyAccountMusic(); setTimeout(musicSync, 0);
       try { localStorage.setItem(LS, JSON.stringify(S)) } catch (e) { }
       render(); toast("已合併雲端的進度", 1800);
     }
@@ -943,7 +951,7 @@ function renderHome() {
   const cv = document.getElementById("scene");
   startAnim(cv, skyStage(), document.getElementById("journey"));
   document.getElementById("journeyBtn").onclick = () => go("planets");
-  document.getElementById("mbtn").onclick = () => { S.settings.music = !S.settings.music; save(); unlockAudio(); musicSync(); toast(S.settings.music ? "背景音樂開啟" : "背景音樂關閉", 1400) };
+  document.getElementById("mbtn").onclick = () => { S.settings.music = !S.settings.music; saveMusic(); unlockAudio(); musicSync(); toast(S.settings.music ? "背景音樂開啟" : "背景音樂關閉", 1400) };
   bindWalk(cv, document.getElementById("bubble"));
   const wb = document.getElementById("waterBtn");
   if (wb) wb.onclick = () => {
@@ -1416,24 +1424,24 @@ function renderSettings() {
   $("back").onclick = () => { confirmReset = false; go("home") };
   $("chkUpd").onclick = () => checkUpdate(true);
   $("forceUpd").onclick = forceUpdate;
-  $("mus").onchange = e => { st.music = e.target.checked; save(); unlockAudio(); musicSync() };
+  $("mus").onchange = e => { st.music = e.target.checked; saveMusic(); unlockAudio(); musicSync() };
   $("mvol").oninput = e => { st.musicVol = +e.target.value; musicSync() };
-  $("mvol").onchange = () => save();
-  $("msrc").onchange = e => { st.musicSrc = e.target.value; save(); musicSync() };
+  $("mvol").onchange = () => saveMusic();
+  $("msrc").onchange = e => { st.musicSrc = e.target.value; saveMusic(); musicSync() };
   $("mfile").onchange = async e => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
     if (f.size > 30 * 1024 * 1024) { toast("檔案太大了，請選 30MB 以下的音樂檔"); return }
     try {
       await idbDo("readwrite", s2 => s2.put(f, "bgm"));
       BGM.blob = f; if (BGM.customUrl) { URL.revokeObjectURL(BGM.customUrl); BGM.customUrl = null }
-      st.musicName = f.name.replace(/\.[^.]+$/, ""); st.musicSrc = "custom"; st.music = true; save();
+      st.musicName = f.name.replace(/\.[^.]+$/, ""); st.musicSrc = "custom"; st.music = true; saveMusic();
       toast("已換成你的音樂"); renderSettings(); musicSync();
     } catch (err) { toast("這個檔案沒辦法存進來，換一個音樂檔試試") }
   };
   const md = $("mdel"); if (md) md.onclick = async () => {
     try { await idbDo("readwrite", s2 => s2.delete("bgm")) } catch (err) { }
     BGM.blob = null; if (BGM.customUrl) { URL.revokeObjectURL(BGM.customUrl); BGM.customUrl = null }
-    st.musicName = ""; st.musicSrc = "chip"; save(); renderSettings(); musicSync();
+    st.musicName = ""; st.musicSrc = "mine"; saveMusic(); renderSettings(); musicSync();
   };
   $("foxh").onchange = e => { st.waterHour = +e.target.value; save(); toast(`玫瑰會在 ${st.waterHour}:00 等你澆水`) };
   $("per").onchange = e => { const n = +e.target.value; st.perDay = n; setProfile({ perDay: n }); toast("明天開始，每天 " + n + " 個新字") };
@@ -1680,7 +1688,7 @@ function renderSetup() {
     <button class="btn gold center" type="submit">完成，出發！</button>
   </form>`;
   const $ = id => document.getElementById(id);
-  $("suMusic").onchange = e => { const v = e.target.value; S.settings.music = v !== "off"; if (v !== "off") S.settings.musicSrc = v; save(); musicSync() };
+  $("suMusic").onchange = e => { const v = e.target.value; S.settings.music = v !== "off"; if (v !== "off") S.settings.musicSrc = v; saveMusic(); musicSync() };
   $("suBank").onchange = e => { $("suBankDesc").textContent = bankById(e.target.value).desc };
   $("suDate").onfocus = () => { app.querySelector('[name="suExam"][value="yes"]').checked = true };
   $("suForm").onsubmit = e => {
