@@ -66,7 +66,8 @@ button{touch-action:manipulation}
 .nav{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .nav .btn{text-align:center}
 .note{font-size:12px;color:var(--muted)}
-.install{background:#2b1f3f;border:3px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.install{background:var(--panel);border:3px solid var(--line);border-left:6px solid var(--gold);padding:12px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.install b{color:var(--gold)}
 .install .row{align-items:flex-start}
 
 /* quiz */
