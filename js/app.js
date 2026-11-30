@@ -308,13 +308,13 @@ function todayPool() {
   if (oneUnitADay() && pool.length && pool.length < TAIL) pool = pool.concat(unitPool(pool));
   return pool;
 }
-/* Plan a new day only after this device has heard from the cloud, so every copy of the same account (Safari, the
-   home-screen app, another phone) gets the same plan instead of each making its own. Until then the day is a blank
-   placeholder that is never kept. Offline, or without an account, the day is planned right away. */
+/* With an account, a new day is planned only after this device has the latest progress from the cloud, so every copy
+   of the account (Safari, the home-screen app, another phone) uses the same plan. Until then the day is a blank
+   placeholder that is never kept. Without an account (trying it out) the day is planned right away. */
 function hasSession() { try { return !!SB.user || !!localStorage.getItem("b612.auth") } catch (e) { return !!SB.user } }
 function ensureToday() {
   const t = today();
-  if (hasSession() && !SB.syncedOnce && navigator.onLine !== false && !(S.today && S.today.day === t && !S.today.temp)) {
+  if (hasSession() && !SB.syncedOnce && !(S.today && S.today.day === t && !S.today.temp)) {
     if (!S.today || S.today.day !== t) S.today = { day: t, v1: [], v2: [], done: [false, false, false], temp: true };
     return;
   }
@@ -1570,14 +1570,21 @@ function renderTitle() {
   startAnim(document.getElementById("scene"), skyStage());
   document.getElementById("titleGo").onclick = async () => {
     if (titleBusy) return; titleBusy = true;
+    // With an account, nothing is shown until the latest progress has come from the cloud (and today's time-machine
+    // copy has been saved). Without a connection the title stays, the planet keeps turning, and a tap tries again.
+    const tap = document.getElementById("titleTap");
+    const say = (txt, blink) => { if (tap) { tap.textContent = txt; tap.classList.toggle("blink", blink) } };
+    let ok = true;
     try {
       if (SB.client) {
         const { data } = await SB.client.auth.getSession();
         SB.user = data && data.session ? data.session.user : null;
-        if (SB.user) { const t = document.getElementById("titleTap"); if (t) { t.textContent = "正在同步進度⋯"; t.classList.remove("blink") } await sbSync() }
-      }
-    } catch (e) { }
-    SB.syncedOnce = true; titleBusy = false; route();
+        if (SB.user) { say("正在拿最新的進度⋯", false); SB.state = ""; await sbSync(); ok = SB.state === "ok" }
+      } else ok = !hasSession();
+    } catch (e) { ok = false }
+    titleBusy = false;
+    if (!ok) { say("連不上網路，確認網路後再點一次", true); return }
+    SB.syncedOnce = true; route();
   };
 }
 
@@ -1970,7 +1977,7 @@ function speakerSvg(s = 1) { return `<svg width="${20 * s}" height="${18 * s}" v
 
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden || !S.today || S.today.day === today() || (view !== "home" && view !== "result")) return;
-  if (SB.user) { SB.syncedOnce = false; await sbSync(); SB.syncedOnce = true }
+  if (SB.user) { SB.syncedOnce = false; go("title"); return }   // a new day starts from the title, after a fresh sync
   go("home");
 });
 /* ---------- 更新 ----------
@@ -1994,7 +2001,6 @@ function showUpdate(v) {
   };
 }
 setTimeout(() => checkUpdate(false), 1500);
-setTimeout(() => { if (!SB.syncedOnce) { SB.syncedOnce = true; if (view === "home") render() } }, 8000);   // never wait on the cloud forever
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(false) });
 sbInit();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
