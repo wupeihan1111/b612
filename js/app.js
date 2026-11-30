@@ -530,7 +530,7 @@ function blip(ok) {
 }
 
 /* ---------- 像素圖 ---------- */
-const PAL = { h: "#f2c14e", H: "#c9962e", s: "#f6d2b0", e: "#2a2440", g: "#4f9a62", G: "#3a7a4c", y: "#f7dd5a", b: "#3b2f4a", r: "#e0556e", R: "#a83a52", l: "#6cbf7a", L: "#3f8a50", t: "#7a5236", v: "#7a5568", V: "#553a4c", x: "#6d6a7c", X: "#4d4a5c", d: "#2c2236", o: "#ff8a3d", f: "#e8833a", F: "#fff1dc", k: "#2a2440", w: "#ffffff", c: "#c9e6ff", W: "#eceaf8", p: "#8a5cc2", P: "#5e3d8a", u: "#4a74c9", z: "#8f8c9e" };
+const PAL = { n: "#7b5134", N: "#9c6c46", h: "#f2c14e", H: "#c9962e", s: "#f6d2b0", e: "#2a2440", g: "#4f9a62", G: "#3a7a4c", y: "#f7dd5a", b: "#3b2f4a", r: "#e0556e", R: "#a83a52", l: "#6cbf7a", L: "#3f8a50", t: "#7a5236", v: "#7a5568", V: "#553a4c", x: "#6d6a7c", X: "#4d4a5c", d: "#2c2236", o: "#ff8a3d", f: "#e8833a", F: "#fff1dc", k: "#2a2440", w: "#ffffff", c: "#c9e6ff", W: "#eceaf8", p: "#8a5cc2", P: "#5e3d8a", u: "#4a74c9", z: "#8f8c9e" };
 const SPR = {
   prince: ["...hhhh...", "..hhhhhh..", ".hhhhhhhh.", ".hHhhhhHh.", "..sesses..", "..ssssss..", ".yyyyyyy..", "..gggggyyy", ".gggggggg.", ".gggggggg.", "..gggggg..", "..gg..gg..", "..gg..gg..", "..bb..bb.."],
   prince2: ["...hhhh...", "..hhhhhh..", ".hhhhhhhh.", ".hHhhhhHh.", "..sesses..", "..ssssss..", ".yyyyyyy..", "..gggggyy.", ".ggggggggy", ".gggggggg.", "..gggggg..", "..gg..gg..", "..gg..gg..", "..bb..bb.."],
@@ -543,7 +543,7 @@ const SPR = {
   dead: ["....ddd....", "...xxxxx...", "..xxxxxxX..", ".xxxxxxxXX.", "xxxxxxxxXXX"],
   sprout: ["l.l", "LlL", ".t."],
   tree: ["..lllll..", ".lllLlll.", "lllLlLlll", ".lL.t.Ll.", "....t....", "...ttt...", "...ttt..."],
-  boa: ["..........kkkk..................", ".........khhhhkk................", "........khHHHHhhkkk.............", "........kHHHHHHHhhhk............", ".......kHHHHHHHHHHHhk...........", ".......kHHHHHHHHHHHHhk.......kk.", "k.....kHHHHHHHHHHHHHHhk.....kHkk", "kkkkkkhHHHHHHHHHHHHHHHhkkkkkHHHk", "kHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHk", "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"],
+  boa: ["..........kkkk..................", ".........kNNNNkk................", "........kNnnnnNNkkk.............", "........knnnnnnnNNNk............", ".......knnnnnnnnnnnNk...........", ".......knnnnnnnnnnnnNk..........", "k.....knnnnnnnnnnnnnnNk........k", "kkkkkkNnnnnnnnnnnnnnnnNkkkkkkkkk", "knnnnnnnnnnnnnnnnnnnnnnnnnnnnnnk", "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"],
   fox: ["f...f......", "ff.ff......", "fffff......", "fkffk......", "FfffF....ff", "Ffff....fff", ".fffffffff.", ".f.f..f.f.."],
   mini: ["..h..", ".hhh.", ".ses.", ".yyy.", ".ggg.", ".g.g."],
 };
@@ -1731,13 +1731,13 @@ function renderBanks() {
 /* ---------- 星座 ----------
    Every word bank you have started is a constellation. Its stars light up in order as you meet the bank's words,
    so a half-learned bank is a half-lit constellation. Banks you never chose do not appear at all. */
-const CONST_SHAPES = {   // chosen 2026-11-30: rose A (single rose), fox C (running fox), hat A (the hat outline)
+const CONST_SHAPES = {   // chosen 2026-11-30: rose A (single rose), fox C (running fox), and the hat traced from the book's drawing
   hackers: { pts: [[50, 8], [40, 12], [33, 22], [36, 33], [44, 39], [56, 39], [64, 33], [67, 22], [60, 12], [50, 24], [50, 50], [50, 68], [50, 90], [34, 60], [66, 76]],
     lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 0], [1, 9], [8, 9], [4, 10], [5, 10], [10, 11], [11, 12], [11, 13], [12, 14]] },
   topic: { pts: [[8, 40], [18, 30], [30, 36], [44, 40], [62, 40], [76, 34], [82, 22], [86, 30], [94, 36], [84, 42], [74, 52], [70, 72], [56, 54], [44, 58], [30, 52], [22, 72], [34, 70]],
     lines: [[0, 1], [1, 2], [0, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 5], [9, 10], [10, 11], [10, 12], [12, 13], [13, 14], [14, 2], [14, 15], [13, 16]] },
-  movie: { pts: [[2, 80], [10, 76], [18, 66], [26, 50], [34, 36], [44, 28], [54, 30], [62, 40], [70, 54], [80, 64], [90, 70], [98, 74], [98, 82], [50, 84], [2, 84]],
-    lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13], [13, 14], [14, 0]] },
+  movie: { pts: [[0, 82], [14, 80], [22, 72], [27, 58], [33, 44], [42, 34], [52, 32], [60, 37], [68, 43], [75, 52], [82, 66], [90, 76], [100, 80], [100, 86], [50, 87], [0, 87]],
+    lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13], [13, 14], [14, 15], [15, 0]] },
 };
 // The sky is one big field you can drag around. Each constellation sits at its own place; only banks you have
 // started are drawn, so the rest of the sky is just stars. "回到我的星座" glides the view to them one by one.
