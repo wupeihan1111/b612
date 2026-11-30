@@ -1699,9 +1699,10 @@ function renderSetup() {
 }
 
 const STORY = [
-  { img: "prince", text: "這是 B612，一顆比房子大不了多少的星球。小王子住在這裡，還有一朵很驕傲的玫瑰。" },
-  { img: "volHot", text: "每天早上，火山都會冒煙。兩座活火山裡藏著新單字，死火山裡是該複習的字。把三座都清乾淨，就能看到夕陽。" },
+  { img: "planet", text: "這是 B612，一顆比房子大不了多少的星球。小王子住在這裡，還有一朵很驕傲的玫瑰。" },
+  { img: "volHot", text: "每天早上，火山都會冒煙。兩座活火山裡藏著新單字，死火山裡是該複習的字。三座都清乾淨，星球才會平安。" },
   { img: "tree", text: "學過的單字到了該複習的那天，如果沒有複習，就會長成猴麵包樹。拖越久長越大，要趁它們還小的時候拔掉，不然整顆星球都會被撐破。" },
+  { img: "sunset", text: "小王子最喜歡看夕陽。他的星球很小，只要把椅子往後挪幾步，就能再看一次；有一天，他看了 44 次。在這裡，每天清完三座火山，你也能陪他看一次夕陽。" },
   { img: "star", text: "每個你真正記住的單字，都會變成夜空裡的一顆星星。累積夠多，就能出發去拜訪其他星球。" },
 ];
 // Story pictures: the volcano puffs smoke, the star twinkles.
@@ -1709,6 +1710,23 @@ const STAR_BIG = ["....y....", "....y....", "...yhy...", "..yhFhy..", "yyhFwFhyy
 const STAR_SMALL = [".........", ".........", "....y....", "...yhy...", "..yhwhy..", "...yhy...", "....y....", ".........", "........."];
 function drawStory(cv, img, tk) {
   const ctx = cv.getContext("2d"); ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, cv.width, cv.height);
+  if (img === "planet") {   // B612 itself: a small planet with its rose, two volcanoes, and twinkling stars around it
+    [[4, 5, 0], [34, 4, 3], [3, 30, 5], [36, 22, 2], [27, 2, 4], [9, 16, 6]].forEach(([x, y, k]) => { ctx.fillStyle = (tk + k) % 7 < 3 ? PAL.w : "#6d6a9c"; ctx.fillRect(x, y, 1, 1) });
+    disc(ctx, 20, 26, 11, "#c49a68");
+    ctx.fillStyle = shadeHex("#c49a68", .7); [[15, 28], [23, 31], [19, 22], [25, 25]].forEach(([x, y]) => ctx.fillRect(x, y, 2, 1));
+    spr(ctx, SPR.rose, 21, 15 - SPR.rose.length + 1);
+    spr(ctx, [".dod.", ".vvv.", "vvvvV"], 10, 16); spr(ctx, [".ddd.", ".xxx.", "xxxxX"], 26, 16);
+    return;
+  }
+  if (img === "sunset") {   // the sun sinking behind the edge of a tiny planet, the prince watching
+    const bands = ["#2b2f6b", "#4c3a78", "#8a4c7c", "#c8636d", "#ee8f5c", "#f6b766"];
+    bands.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(0, i * 5, 40, 5) }); ctx.fillStyle = bands[5]; ctx.fillRect(0, 30, 40, 10);
+    const sy = 22 + (tk % 24) * 0.4; ctx.fillStyle = "#ffe08a";
+    for (let y = -5; y <= 5; y++) { const hw = Math.floor(Math.sqrt(25 - y * y)); ctx.fillRect(27 - hw, Math.round(sy) + y, hw * 2 + 1, 1) }
+    disc(ctx, 20, 62, 31, "#c49a68");
+    spr(ctx, SPR.prince, 7, 31 - SPR.prince.length + 1);
+    return;
+  }
   if (img === "star") {
     const big = tk % 8 < 5; spr(ctx, big ? STAR_BIG : STAR_SMALL, 11, 11, 2);
     [[6, 8, 0], [32, 10, 3], [8, 31, 5], [31, 30, 2]].forEach(([x, y, k]) => { if ((tk + k) % 7 < 3) { ctx.fillStyle = PAL.w; ctx.fillRect(x, y, 1, 1) } });
@@ -1734,16 +1752,20 @@ function renderStory() {
     <canvas id="storyImg" width="40" height="40" style="width:120px;height:120px;image-rendering:pixelated" aria-hidden="true"></canvas>
     <p style="font-size:16px">${storyStep === 0 && n ? `${esc(n)}，你好！<br>` : ""}${esc(s.text)}</p>
     <p class="note">${storyStep + 1} / ${STORY.length}</p>
-    <button class="btn gold center" id="stNext">${last ? "降落到 B612" : "下一步"}</button>
+    <div class="row" style="width:100%;gap:10px">
+      <button class="btn center" id="stPrev" ${storyStep === 0 ? "disabled" : ""} style="flex:1">← 上一頁</button>
+      <button class="btn gold center" id="stNext" style="flex:2">${last ? "降落到 B612" : "下一頁 →"}</button>
+    </div>
     ${last ? "" : `<button class="btn small" id="stSkip">跳過</button>`}
   </section>`;
   const cv = document.getElementById("storyImg");
-  if (s.img === "volHot" || s.img === "star") {
+  if (["volHot", "star", "planet", "sunset"].includes(s.img)) {
     let tk = 0, last = 0; const loop = ts => { if (ts - last > 140) { last = ts; drawStory(cv, s.img, tk++) } anim = requestAnimationFrame(loop) };
     drawStory(cv, s.img, 0); if (!matchMedia("(prefers-reduced-motion: reduce)").matches) anim = requestAnimationFrame(loop);
   } else drawIcon(cv, SPR[s.img], 3);
   const done = () => { cancelAnimationFrame(anim); anim = null; S.storySeen = true; save(); go("home") };
   document.getElementById("stNext").onclick = () => { if (last) done(); else { storyStep++; renderStory() } };
+  document.getElementById("stPrev").onclick = () => { if (storyStep > 0) { storyStep--; renderStory() } };
   const sk = document.getElementById("stSkip"); if (sk) sk.onclick = done;
 }
 
