@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>B612 規則測試</title>
+<style>
+  body { margin: 0; padding: 16px; background: #121733; color: #f4ecd8; font: 14px/1.5 -apple-system, "PingFang TC", sans-serif }
+  h1 { font-size: 18px; color: #f2c14e; margin: 0 0 4px }
+  #sum { font-size: 16px; margin: 8px 0 14px; font-weight: 700 }
+  .sec { color: #aaa8cc; margin: 14px 0 4px; font-size: 13px }
+  .t { padding: 6px 10px; border-left: 4px solid #7fd08a; background: #1a2048; margin: 4px 0 }
+  .t.no { border-color: #ff7a7a; background: #3a1f2c }
+  .t small { display: block; color: #ffb3b3 }
+  #app, #toast { display: none }
+</style>
+</head>
+<body>
+<h1>B612 規則測試</h1>
+<p class="sec">照 docs/RULES.md 檢查每天怎麼排字、複習怎麼算、同步怎麼合併。只在本機預覽執行，不連線、不動到任何帳號。</p>
+<div id="sum">執行中⋯</div>
+<div id="out"></div>
+<div id="app"></div><div id="toast" hidden></div>
+<script>
+  // Run only on this computer, and keep whatever this browser had stored for B612.
+  if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { document.getElementById("sum").textContent = "這個測試頁只在本機預覽執行。"; throw new Error("not local") }
+  window.__keep = {}; ["b612.v2", "b612.auth", "b612.musicPos"].forEach(k => { window.__keep[k] = localStorage.getItem(k); localStorage.removeItem(k) });
+</script>
+<script src="../data/words.js"></script>
+<script src="../data/days03-10.js"></script>
+<script src="../data/book.js"></script>
+<script src="../data/families.js"></script>
+<script src="../js/app.js"></script>
+<script>
+(async () => {
+  const out = document.getElementById("out"); let pass = 0, fail = 0;
+  const sec = name => out.insertAdjacentHTML("beforeend", `<div class="sec">${name}</div>`);
+  const check = (name, got, want) => {
+    const ok = JSON.stringify(got) === JSON.stringify(want);
+    ok ? pass++ : fail++;
+    out.insertAdjacentHTML("beforeend", `<div class="t ${ok ? "" : "no"}">${ok ? "✓" : "✗"} ${name}${ok ? "" : `<small>得到 ${JSON.stringify(got)}，應該是 ${JSON.stringify(want)}</small>`}</div>`);
+  };
+  const t0 = today();
+  // a clean account in the Hackers bank, one unit a day, no exam, already synced
+  const reset = (o = {}) => {
+    S = fresh(); S.storySeen = true;
+    S.profile = Object.assign({ nick: "測試", exam: null, perDay: 40, setup: true, bank: "hackers", t: 1 }, o);
+    S.settings.perDay = S.profile.perDay; S.settings.music = false; SB.user = null; SB.syncedOnce = true; byIdCache.clear();
+  };
+  const learn = (ids, day = t0) => ids.forEach(id => { S.words[id] = { seen: true, s: 1, due: day + 1, wr: 0, t: 1 } });
+  const unit = (bank, deck) => UNITS[bank].find(u => u.deck === deck).ids;
+  const unseen = ids => ids.filter(id => !ws(id).seen);
+  const plan = () => [S.today.v1.length, S.today.v2.length];
+  const learnUnitsBefore = (bank, deck) => { for (const u of UNITS[bank]) { if (u.deck === deck) break; learn(u.ids) } };
+
+  try {
+    sec("三、新字怎麼排");
+    reset(); ensureToday();
+    check("新帳號：Day 1 的 40 個字平分成 20＋20", plan(), [20, 20]);
+    check("新帳號：兩座都是 Day 1", volLabel([...S.today.v1, ...S.today.v2]), "Day 1");
+
+    reset(); learnUnitsBefore("hackers", "b3"); ensureToday();
+    { const n = unseen(unit("hackers", "b3")).length; check(`Day 3 還沒學的 ${n} 個字平分`, plan(), [Math.ceil(n / 2), Math.floor(n / 2)]) }
+
+    reset(); learnUnitsBefore("hackers", "b4"); ensureToday();
+    { const n = unseen(unit("hackers", "b4")).length; check(`超過 40 個字的單元（${n} 個）也是平分，不會多出加碼`, plan(), [Math.ceil(n / 2), Math.floor(n / 2)]) }
+
+    reset(); learnUnitsBefore("hackers", "b4"); { const b3 = unit("hackers", "b3"); S.words[b3[3]] = undefined; delete S.words[b3[3]] }
+    ensureToday();
+    { const n = 1 + unseen(unit("hackers", "b4")).length; check("前一個單元只剩 1 個字：跟下一個單元一起平分", plan(), [Math.ceil(n / 2), Math.floor(n / 2)]);
+      check("那一天的標題是 Day 3＋Day 4", volLabel([...S.today.v1, ...S.today.v2]), "Day 3＋Day 4") }
+
+    reset(); learnUnitsBefore("hackers", "b4"); { const left = unit("hackers", "b4").filter(id => !ws(id).seen); learn(left.slice(0, left.length - 15)) }
+    ensureToday();
+    check("單元剩剛好 15 個字：自己一天，不合併", plan(), [8, 7]);
+
+    reset(); learnUnitsBefore("hackers", "b4"); { const left = unit("hackers", "b4").filter(id => !ws(id).seen); learn(left.slice(0, left.length - 14)) }
+    ensureToday();
+    { const n = 14 + unseen(unit("hackers", "b5")).length; check("單元剩 14 個字：跟下一個單元合併", plan(), [Math.ceil(n / 2), Math.floor(n / 2)]) }
+
+    reset(); ensureToday(); learn(S.today.v1); S.today.done[0] = true; const v2 = S.today.v2.slice();
+    ensureToday();
+    check("同一天清完第一座後，第二座不會變", S.today.v2, v2);
+    S.today.day = t0 - 1; ensureToday();
+    check("只清了第一座：隔天只學那個單元剩下的字，不加量", plan(), [10, 10]);
+
+    reset(); ensureToday(); S.today.day = t0 - 4; ensureToday();
+    check("漏掉幾天：不補，照樣一天一個單元", plan(), [20, 20]);
+
+    reset(); learnUnitsBefore("hackers", "b4"); S.today = { day: t0, v1: unit("hackers", "b4").slice(0, 3), v2: unit("hackers", "b4").slice(3, 6), done: [false, false, false] };
+    ensureToday();
+    { const n = unseen(unit("hackers", "b4")).length; check("舊版排的今天、還沒開始：重新排", plan(), [Math.ceil(n / 2), Math.floor(n / 2)]) }
+    S.today = { day: t0, v1: unit("hackers", "b4").slice(0, 3), v2: unit("hackers", "b4").slice(3, 6), done: [true, false, false] };
+    ensureToday();
+    check("舊版排的今天、已經清了第一座：不動", plan(), [3, 3]);
+
+    reset({ perDay: 20 }); ensureToday();
+    check("每天 20 個：10＋10", plan(), [10, 10]);
+    S.today.day = t0 - 1; learn([...S.today.v1, ...S.today.v2]); ensureToday();
+    check("每天 20 個：隔天繼續同一個單元", volLabel([...S.today.v1, ...S.today.v2]), "Day 1");
+
+    sec("單字庫");
+    reset(); ensureToday(); chooseBank("topic");
+    check("還沒開始時換單字庫：今天馬上換成主題單字", volLabel(S.today.v1), unitLabel(UNITS.topic[0].ids[0]));
+    reset(); ensureToday(); learn(S.today.v1); S.today.done[0] = true; const before = S.today.v2.slice(); chooseBank("topic");
+    check("已經開始時換單字庫：今天不變，明天才換", S.today.v2, before);
+    reset(); const shared = UNITS.hackers.flatMap(u => u.ids).find(id => bankIds("topic").includes(id));
+    learn([shared]);
+    check("兩個單字庫都有的字：學一次，兩邊都算", [bankProgress("hackers").seen, bankProgress("topic").seen], [1, 1]);
+    reset(); learn(bankIds("movie"));
+    check("學完整個單字庫：標示完成", bankProgress("movie").done, true);
+
+    sec("一、單字的狀態與複習");
+    const id = UNITS.hackers[0].ids[0];
+    const answer = (mode, ok, soft) => { SES = { mode: { [id]: mode }, newStars: 0 }; applySRS(id, ok, soft); SES = null; return [ws(id).s, ws(id).due - t0] };
+    reset(); check("第一次學答對：第 1 級、明天", answer("new", true), [1, 1]);
+    reset(); check("第一次學答錯：第 0 級、明天", answer("new", false), [0, 1]);
+    reset(); S.words[id] = { seen: true, s: 1, due: t0, wr: 0 }; check("第 1 級答對：第 2 級、3 天後", answer("srs", true), [2, 3]);
+    reset(); S.words[id] = { seen: true, s: 2, due: t0, wr: 0 }; check("第 2 級答對：第 3 級、7 天後", answer("srs", true), [3, 7]);
+    reset(); S.words[id] = { seen: true, s: 3, due: t0, wr: 0 }; check("第 3 級答對：第 4 級（星星）、14 天後", answer("srs", true), [4, 14]);
+    reset(); S.words[id] = { seen: true, s: 4, due: t0, wr: 0 }; check("第 4 級答對：第 5 級、30 天後", answer("srs", true), [5, 30]);
+    reset(); S.words[id] = { seen: true, s: 3, due: t0, wr: 0 }; check("複習答錯：回到第 0 級、明天", answer("srs", false), [0, 1]);
+    reset(); S.words[id] = { seen: true, s: 3, due: t0, wr: 0 }; check("克漏字或詞性題答錯：只退一級、明天", answer("srs", false, true), [2, 1]);
+    reset(); S.words[id] = { seen: true, s: 2, due: t0 + 5, wr: 0 }; check("隨機練習答對：不升級、日期不變", answer("practice", true), [2, 5]);
+    reset(); S.words[id] = { seen: true, s: 2, due: t0 + 5, wr: 0 }; check("隨機練習答錯：明天回來", answer("practice", false), [2, 1]);
+    reset({ exam: t0 + 5 }); S.words[id] = { seen: true, s: 3, due: t0, wr: 0 }; check("有考試日期：複習不會排到考試之後", answer("srs", true), [4, 4]);
+    reset(); S.words[id] = { seen: true, s: 3, due: t0 - 1, wr: 0 }; check("日期到了還沒複習：算猴麵包樹", status(id)[1], "猴麵包樹");
+    reset(); S.words[id] = { seen: true, s: 4, due: t0 + 9, wr: 0 }; check("第 4 級以上：算星星", [stars(), status(id)[1]], [1, "已點亮"]);
+
+    sec("二、死火山");
+    reset(); { const ids = UNITS.hackers[0].ids.concat(UNITS.hackers[1].ids); ids.forEach((x, i) => S.words[x] = { seen: true, s: 1, due: t0 - 1, wr: i % 5 }) }
+    ensureToday(); check("到期 80 個：死火山只放 30 個", v3List().length, 30);
+    check("死火山：答錯最多的排前面", ws(v3List()[0].id).wr, 4);
+    reset(); ensureToday(); learn(S.today.v1); S.today.done[0] = true; { const d = UNITS.hackers[1].ids.slice(0, 4); d.forEach(x => S.words[x] = { seen: true, s: 1, due: t0, wr: 0 }) }
+    check("到期不到 10 個：用今天學的字補到 15 題", v3List().length, 15);
+
+    sec("五、旅程");
+    reset(); learn(UNITS.hackers.slice(0, 4).flatMap(u => u.ids).slice(0, 150));
+    check("學過 150 個字：抵達第一站（國王）", [legsDone(), nextStop().stop.name], [1, "愛慕虛榮的人"]);
+
+    sec("六、同步合併");
+    const copy = o => JSON.parse(JSON.stringify(o));
+    reset(); ensureToday(); const A = copy(S), B = copy(S);
+    A.words[id] = { seen: true, s: 2, due: t0 + 3, wr: 0, t: 100 }; B.words[id] = { seen: true, s: 0, due: t0 + 1, wr: 1, t: 200 };
+    check("同一個字：最近一次作答的那份勝出", mergeStates(A, B).words[id].t, 200);
+    const C = copy(A); delete C.words[id]; check("學過的字不會被沒學過的蓋掉", mergeStates(C, A).words[id].seen, true);
+    A.sunsets = [t0 - 2, t0 - 1]; B.sunsets = [t0 - 1, t0]; check("夕陽紀錄合在一起", mergeStates(A, B).sunsets, [t0 - 2, t0 - 1, t0]);
+    { const a = copy(A), b = copy(A); a.today.done = [true, false, false]; b.today.done = [false, false, true];
+      check("同一份火山計畫：清過的記號合在一起", mergeStates(a, b).today.done, [true, false, true]) }
+    { const a = copy(A), b = copy(A); b.today.v1 = b.today.v1.slice(0, 5); b.today.done = [true, false, false];
+      const m = mergeStates(a, b).today; check("不同的火山計畫：整份保留清得比較多的那份", [m.v1.length, m.done], [5, [true, false, false]]) }
+    { const a = copy(A), b = copy(A); b.today.v1 = b.today.v1.slice(0, 5);
+      check("不同的火山計畫、都還沒清：保留這支手機的，不混在一起", mergeStates(a, b).today.v1.length, 20) }
+    { const f = fresh(); f.today = { day: t0, v1: ["x"], v2: ["y"], done: [false, false, false] };
+      check("全新裝置登入：用雲端的火山計畫", mergeStates(f, A).today.v1.length, 20) }
+    { const a = copy(A); a.today = { day: t0, v1: [], v2: [], done: [false, false, false], temp: true };
+      check("還沒同步時的暫時計畫：一定輸給真正的計畫", mergeStates(a, A).today.v1.length, 20) }
+    { const a = copy(A), b = copy(A); a.profile = { ...a.profile, nick: "舊", t: 1 }; b.profile = { ...b.profile, nick: "新", t: 2 };
+      check("暱稱、考試日期等：比較新的那份勝出", mergeStates(a, b).profile.nick, "新") }
+    { reset(); S.settings.musicSrc = "chip"; S.profile.music = { on: true, src: "mine", vol: 0.4 }; applyAccountMusic();
+      check("背景音樂跟著帳號", [S.settings.musicSrc, S.settings.music, S.settings.musicVol], ["mine", true, 0.4]) }
+    { reset(); S.settings.musicName = ""; S.profile.music = { on: true, src: "custom", vol: 0.5 }; applyAccountMusic();
+      check("帳號選的是別支手機的音樂檔：這支改播小王子", S.settings.musicSrc, "mine") }
+
+    sec("先同步，再排今天");
+    reset(); localStorage.setItem("b612.auth", "test"); SB.syncedOnce = false; S.today = null; ensureToday();
+    check("有帳號、還沒同步：只放空白的暫時計畫", [!!S.today.temp, S.today.v1.length], [true, 0]);
+    SB.syncedOnce = true; ensureToday();
+    check("同步完成後：排出真正的計畫", [!!S.today.temp, plan()], [false, [20, 20]]);
+    localStorage.removeItem("b612.auth");
+    reset(); S.today = null; ensureToday(); check("沒帳號（試玩）：直接排好", plan(), [20, 20]);
+  } catch (e) {
+    fail++; out.insertAdjacentHTML("beforeend", `<div class="t no">✗ 測試本身出錯：${String(e && e.stack || e).replace(/</g, "&lt;")}</div>`);
+  }
+  document.getElementById("sum").textContent = fail ? `✗ ${fail} 項沒通過，${pass} 項通過` : `✓ 全部 ${pass} 項都通過`;
+  document.title = fail ? `✗ ${fail} 失敗` : `✓ ${pass} 通過`;
+  window.__result = { pass, fail };
+  // put back whatever this browser had stored for B612
+  Object.entries(window.__keep).forEach(([k, v]) => v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v));
+})();
+</script>
+</body>
+</html>
