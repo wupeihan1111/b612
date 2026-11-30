@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 音樂續播版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 設定整理版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -790,7 +790,7 @@ function render() {
   cancelAnimationFrame(anim); anim = null;
   ensureToday();
   setTimeout(musicSync, 0);
-  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly, title: renderTitle, welcome: renderWelcome, auth: renderAuth, reset: renderReset, setup: renderSetup, story: renderStory })[view]();
+  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly, title: renderTitle, about: renderAbout, welcome: renderWelcome, auth: renderAuth, reset: renderReset, setup: renderSetup, story: renderStory })[view]();
 }
 function skyStage() { return S.today.done.filter(Boolean).length }
 const anims = { water: null, dome: null };
@@ -1320,15 +1320,10 @@ function renderSettings() {
         <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn small" id="acIn">登入</button><button class="btn small" id="acUp">註冊（需要邀請碼）</button></div>`}
   </section>
   <section class="sect">
-    <h3>考試日期</h3>
-    <p class="note">${examDay() ? `考試日期：${examLabel()}（還有 ${daysLeft()} 天）` : "沒有設定考試日期，慢慢學。"}</p>
-    <div class="row" style="justify-content:flex-start"><button class="btn small" id="acExam">更改</button></div>
-  </section>
-  <section class="sect">
-    <h3>每日節奏</h3>
+    <h3>學習計畫</h3>
+    <div class="row" style="justify-content:space-between;gap:8px"><span>${examDay() ? `考試日期：${examLabel()}（還有 ${daysLeft()} 天）` : "沒有設定考試日期，慢慢學"}</span><button class="btn small" id="acExam">更改</button></div>
     <label for="per">每天新單字數量（明天起生效）
-      <select id="per">${[10, 20, 30, 40].map(n => `<option value="${n}" ${perDay() === n ? "selected" : ""}>${n} 個（兩座活火山各 ${Math.ceil(n / 2)}）</option>`).join("")}</select></label>
-    <p class="note">設 40 就是「一天一個單元」：不管單元有幾個字，兩座活火山都會把它對半分，當天讀完。</p>
+      <select id="per">${[[40, "一天一個單元（約 40 字，兩座火山對半分）"], [30, "每天 30 個"], [20, "每天 20 個"], [10, "每天 10 個"]].map(([n, l]) => `<option value="${n}" ${perDay() === n ? "selected" : ""}>${l}</option>`).join("")}</select></label>
   </section>
   <section class="sect">
     <h3>澆水時間</h3>
@@ -1339,22 +1334,13 @@ function renderSettings() {
   <section class="sect">
     <h3>背景音樂</h3>
     <label style="flex-direction:row;align-items:center;gap:8px" for="mus"><input type="checkbox" id="mus" ${st.music ? "checked" : ""}> 播放背景音樂（清火山時會自動暫停）</label>
-    <label for="mvol">音量（iPhone 請用側邊音量鍵調整） <input type="range" id="mvol" min="0.1" max="1" step="0.05" value="${st.musicVol}"></label>
+    <label for="mvol">音量 <input type="range" id="mvol" min="0.1" max="1" step="0.05" value="${st.musicVol}"></label>
     <label for="msrc">曲目
       <select id="msrc"><option value="mine" ${st.musicSrc === "mine" ? "selected" : ""}>小王子</option><option value="chip" ${st.musicSrc !== "custom" && st.musicSrc !== "mine" ? "selected" : ""}>八音盒（比較安靜）</option>${st.musicName ? `<option value="custom" ${st.musicSrc === "custom" ? "selected" : ""}>我的音樂：${esc(st.musicName)}</option>` : ""}</select></label>
     <div class="row" style="justify-content:flex-start;flex-wrap:wrap"><label class="btn small" for="mfile" style="display:inline-block;cursor:pointer">選擇手機裡的音樂檔</label>
       <input type="file" id="mfile" accept="audio/*" hidden>
       ${st.musicName ? `<button class="btn small" id="mdel">移除我的音樂</button>` : ""}</div>
-    <div class="row" style="justify-content:flex-start;gap:10px;flex-wrap:wrap"><button class="btn small" id="mtest">▶ 試播音樂</button><span class="note" id="mstat">${musicStatus()}</span></div>
-    <p class="note">音樂檔只存在這支手機的 B612 裡，不會上傳。要用買斷的歌（例如 iTunes 購買）或一般音樂檔；Apple Music、Spotify 的串流歌曲沒辦法選。</p>
-  </section>
-  <section class="sect">
-    <h3>聲音檢查</h3>
-    <p class="note">從上到下各按一次，每個只響 2 秒。告訴我<b>哪幾號有聲音</b>就好。</p>
-    <div class="list" style="gap:8px">
-      ${[["A", "嗶聲 · 預設模式"], ["B", "嗶聲 · 播放模式"], ["C", "嗶聲 · 環境音模式"], ["D", "音樂檔 · 播放器"], ["E", "音樂檔 · Web Audio"]].map(([k, n]) => `<div class="row"><button class="btn small" data-t="${k}">${k}. ${n}</button><span class="note" id="r${k}"></span></div>`).join("")}
-    </div>
-    <p class="note" id="diag"></p>
+    <p class="note">也可以換成手機裡的音樂檔，只存在這支手機，不會上傳。Apple Music、Spotify 的歌沒辦法選。</p>
   </section>
   <section class="sect">
     <h3>發音</h3>
@@ -1365,7 +1351,7 @@ function renderSettings() {
       <input type="range" id="rate" min="0.6" max="1.2" step="0.05" value="${st.rate}"></label>
     <div class="row"><button class="btn small" id="test">試聽 negotiate</button>
       <label style="flex-direction:row;align-items:center;gap:8px" for="sfx"><input type="checkbox" id="sfx" ${st.sfx ? "checked" : ""}> 音效（答題、小王子說話）</label></div>
-    <p class="note">聽不到聲音？iPhone 請先關掉側邊的靜音開關。</p>
+    <p class="note">手機切到靜音時，B612 也會安靜。</p>
   </section>
   <section class="sect">
     <h3>加入自己的單字</h3>
@@ -1374,60 +1360,30 @@ function renderSettings() {
     <button class="btn small" id="doImp">加入單字</button>
     <p class="note" id="impMsg">目前自己加的單字：${(S.custom || []).length} 個</p>
   </section>
-  <section class="sect">
+  ${SB.user ? "" : `<section class="sect">
     <h3>備份進度</h3>
     <p class="note">進度存在這支手機的瀏覽器裡。換手機或怕被清掉時，先複製備份碼存到備忘錄，之後貼回來就能還原。</p>
     <div class="row" style="justify-content:flex-start"><button class="btn small" id="copyCode">複製備份碼</button></div>
     <label for="code">貼上備份碼還原
       <textarea id="code" placeholder="把備份碼貼在這裡"></textarea></label>
     <button class="btn small" id="restore">用備份碼還原</button>
-  </section>
-  <div class="sect" style="align-items:center;text-align:center;gap:8px">
-    <button class="btn small" id="replayStory">重看開場故事</button>
-    <p class="note">B612 版本：${APP_VERSION}</p>
-    <div class="row" style="justify-content:center;gap:8px"><button class="btn small" id="chkUpd">檢查更新</button><button class="btn small" id="forceUpd">強制更新</button></div>
-    <p class="note">強制更新會清掉 App 暫存的舊檔案再重新下載，進度不會受影響。</p>
-  </div>
+  </section>`}
   <section class="sect">
-    ${confirmReset ? `<p>確定要清除全部進度嗎？星星、玫瑰和夕陽都會歸零，無法復原。</p>
+    <h3>關於</h3>
+    <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn small" id="aboutBtn">關於 B612 與隱私</button><button class="btn small" id="replayStory">重看開場故事</button></div>
+    <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="note">版本 ${esc(APP_VERSION)}</span><button class="btn small" id="chkUpd">檢查更新</button></div>
+    <p class="note">畫面怪怪的、更新不了？<button class="linkbtn" id="forceUpd">重新下載 App</button>（進度不會受影響）</p>
+  </section>
+  <section class="sect">
+    <h3>重新開始</h3>
+    ${confirmReset ? `<p>確定要清除全部進度嗎？星星、玫瑰和夕陽都會歸零${SB.user ? "，雲端的進度也會一起清掉" : ""}，無法復原。</p>
       <div class="row"><button class="btn small" id="resetNo">取消</button><button class="btn small" id="resetYes" style="background:#7a2f3e">清除全部進度</button></div>`
-      : `<button class="btn small" id="reset">重新開始</button>`}
+      : `<div class="row" style="justify-content:flex-start"><button class="btn small" id="reset">清除全部進度，從頭開始</button></div>`}
   </section>`;
   const $ = id => document.getElementById(id);
   $("back").onclick = () => { confirmReset = false; go("home") };
   $("chkUpd").onclick = () => checkUpdate(true);
   $("forceUpd").onclick = forceUpdate;
-  const diag = () => { $("diag").textContent = `主畫面模式：${isStandalone() ? "是" : "否"} · 音訊模式：${navigator.audioSession ? navigator.audioSession.type : "不支援"} · 主引擎：${AC ? AC.state : "未建立"}` };
-  diag();
-  // Each test builds its own fresh audio engine inside the tap, under a different iPhone audio-session mode.
-  const setMode = m => { try { if (navigator.audioSession) navigator.audioSession.type = m } catch (e) { } };
-  const beep = (mode, k) => {
-    setMode(mode);
-    try {
-      const ac = new (window.AudioContext || window.webkitAudioContext)();
-      const go = () => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + 0.02; o.type = "square"; o.frequency.value = 660; g.gain.setValueAtTime(0.1, t); g.gain.setValueAtTime(0.0001, t + 2); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 2); $("r" + k).textContent = "引擎 " + ac.state; setTimeout(() => { ac.close(); setMode("auto"); diag() }, 2300) };
-      ac.state === "running" ? go() : ac.resume().then(go, e => { $("r" + k).textContent = "啟動失敗 " + e.name });
-    } catch (e) { $("r" + k).textContent = "錯誤 " + e.name }
-  };
-  app.querySelectorAll("[data-t]").forEach(b => b.onclick = () => {
-    const k = b.dataset.t;
-    if (k === "A") beep("auto", k);
-    if (k === "B") beep("playback", k);
-    if (k === "C") beep("ambient", k);
-    if (k === "D") { setMode("auto"); const a = new Audio(BGM.chipUrl[0]); a.setAttribute("playsinline", ""); const p = a.play(); (p || Promise.resolve()).then(() => { $("rD").textContent = "已開始"; setTimeout(() => a.pause(), 2000) }, e => { $("rD").textContent = "被擋下 " + (e && e.name) }) }
-    if (k === "E") {
-      setMode("auto");
-      const ac = new (window.AudioContext || window.webkitAudioContext)();
-      const go = () => fetch(BGM.chipUrl[0]).then(r => r.arrayBuffer()).then(ab => new Promise((res, rej) => ac.decodeAudioData(ab, res, rej))).then(buf => { const n = ac.createBufferSource(); n.buffer = buf; n.connect(ac.destination); n.start(); n.stop(ac.currentTime + 2); $("rE").textContent = "引擎 " + ac.state; setTimeout(() => ac.close(), 2300) }).catch(e => { $("rE").textContent = "失敗 " + (e && (e.name || e.message)) });
-      ac.state === "running" ? go() : ac.resume().then(go, e => { $("rE").textContent = "啟動失敗 " + e.name });
-    }
-  });
-
-
-  $("mtest").onclick = () => {
-    st.music = true; save(); audioUnlocked = true; BGM.err = ""; waStop(); musicSync();
-    setTimeout(() => { const m = $("mstat"); if (m) m.textContent = musicStatus() }, 800);
-  };
   $("mus").onchange = e => { st.music = e.target.checked; save(); unlockAudio(); musicSync() };
   $("mvol").oninput = e => { st.musicVol = +e.target.value; musicSync() };
   $("mvol").onchange = () => save();
@@ -1511,9 +1467,10 @@ function renderSettings() {
   }
   $("acExam").onclick = () => go("setup");
   $("replayStory").onclick = () => { storyStep = 0; go("story") };
-  $("copyCode").onclick = () => copyBackup(null, $("code"));
-  $("restore").onclick = () => { try { importCode($("code").value); toast("進度已還原"); go("home") } catch (e) { toast("備份碼看起來不完整，請重新複製一次") } };
-  if (confirmReset) { $("resetNo").onclick = () => { confirmReset = false; renderSettings() }; $("resetYes").onclick = () => { const keep = S.settings; S = fresh(); S.settings = keep; S.installHidden = true; confirmReset = false; save(); go("home") } }
+  $("aboutBtn").onclick = () => go("about");
+  if (!SB.user) $("copyCode").onclick = () => copyBackup(null, $("code"));
+  if (!SB.user) $("restore").onclick = () => { try { importCode($("code").value); toast("進度已還原"); go("home") } catch (e) { toast("備份碼看起來不完整，請重新複製一次") } };
+  if (confirmReset) { $("resetNo").onclick = () => { confirmReset = false; renderSettings() }; $("resetYes").onclick = () => { const o = fresh(); o.settings = S.settings; o.profile = S.profile; o.storySeen = true; o.installHidden = true; confirmReset = false; forceRestore(o); go("home") } }
   else $("reset").onclick = () => { confirmReset = true; renderSettings() };
 }
 
@@ -1702,6 +1659,37 @@ function renderSetup() {
     setProfile({ nick, exam, perDay: pace, setup: true });
     route();
   };
+}
+
+/* ---------- 關於 B612 與隱私 ---------- */
+const AUTHOR = "（你的名字）";
+function renderAbout() {
+  app.innerHTML = `
+  <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到設定">✕</button><h2 style="font-size:18px">關於 B612</h2></div>
+  <section class="sect">
+    <h3>B612 單字星球</h3>
+    <p>一顆很小的星球，每天清三座火山，把英文單字一個一個馴養成夜空裡的星星。</p>
+    <p class="note">製作：${esc(AUTHOR)}<br>版本：${esc(APP_VERSION)}</p>
+  </section>
+  <section class="sect">
+    <h3>故事與音樂</h3>
+    <p class="note">故事靈感來自聖修伯里（Antoine de Saint-Exupéry）的《小王子》。遊戲裡的對話和說明都是重新寫的，不是書中原文。</p>
+    <p class="note">背景音樂〈小王子〉：${esc(AUTHOR)} 作曲。〈八音盒〉：B612 原創 8-bit 小曲。</p>
+  </section>
+  <section class="sect">
+    <h3>單字</h3>
+    <p class="note">單元順序參考 Hackers《新制多益 全新!TOEIC 單字大全》。例句、中文翻譯和記憶法都是 B612 自己寫的。發音使用手機內建的英文語音。</p>
+  </section>
+  <section class="sect">
+    <h3>隱私說明</h3>
+    <p class="note"><b>存了什麼：</b>註冊時的 Email、暱稱、考試日期，以及學習進度（每個字學到哪裡、夕陽、玫瑰等）。雲端每天另外保留一份前一天的進度，最多 ${SNAP_DAYS} 天，給「進度時光機」用。</p>
+    <p class="note"><b>誰看得到：</b>只有你自己能讀寫自己的進度，其他使用者看不到。網站管理者在後台看得到 Email 和進度資料，但不會拿去做別的用途，也不會給任何人。</p>
+    <p class="note"><b>沒有的東西：</b>沒有廣告、沒有追蹤。音樂檔如果是你自己選的，只存在你的手機裡，不會上傳。</p>
+    <p class="note"><b>試玩：</b>沒有註冊時，進度只存在這支手機的瀏覽器裡。</p>
+    <p class="note"><b>怎麼刪除：</b>設定 → 帳號 → 刪除帳號。雲端的進度和時光機會一起刪掉，沒辦法復原。</p>
+    <p class="note">網站的字型由 Google Fonts 提供，帳號與進度存放在 Supabase。</p>
+  </section>`;
+  document.getElementById("back").onclick = () => go("settings");
 }
 
 const STORY = [
