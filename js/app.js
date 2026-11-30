@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 時光機版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 安靜播放版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -331,24 +331,12 @@ function rebuildAudio() {
   try { waStop(); AC && AC.close() } catch (e) { }
   AC = null; BGM.waGain = null; BGM.waBuf = {}; BGM.waLoading = null; audio(); musicSync();
 }
-/* iPhone's silent switch mutes Web Audio but not media playback. Keeping a silent <audio> loop running moves the
-   page into the "playback" audio session, so music and effects stay audible with the switch on (unmute trick). */
+/* Sound follows the phone like a normal game: the "ambient" audio session plays music, effects and words in the
+   background, mixes with other apps (Spotify keeps playing), obeys the silent switch, and never shows the iPhone
+   "Now Playing" player. (The old "playback" session kept sound on in silent mode but always brought the player.) */
 let keepAlive = null;
-function silentWavUrl() {
-  const n = 8000, ab = new ArrayBuffer(44 + n), v = new DataView(ab), w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)) };
-  w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, "data"); v.setUint32(40, n, true);
-  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
-  return URL.createObjectURL(new Blob([ab], { type: "audio/wav" }));
-}
 function keepAudible() {
-  try {
-    if (isStandalone()) return;   // in the home-screen app this trick is a suspect for total silence, so it stays off there
-    // iOS 16.4+: ask for the "playback" session directly, so no silent <audio> loop (and no Now Playing player) is needed
-    if (navigator.audioSession) { if (navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; return }
-    if (!keepAlive) { keepAlive = document.createElement("audio"); keepAlive.loop = true; keepAlive.setAttribute("playsinline", ""); keepAlive.src = silentWavUrl(); keepAlive.hidden = true; document.body.appendChild(keepAlive) }
-    if (keepAlive.paused) keepAlive.play().catch(() => { });
-  } catch (e) { }
+  try { if (navigator.audioSession && navigator.audioSession.type !== "ambient") navigator.audioSession.type = "ambient" } catch (e) { }
 }
 function unlockAudio() {
   keepAudible();
@@ -455,23 +443,11 @@ function musicSync() {
   const mb = document.getElementById("mbtn"); if (mb) { mb.classList.toggle("off", !S.settings.music); mb.setAttribute("aria-pressed", String(S.settings.music)) }
   mediaSessionSync();
 }
-/* iPhone shows a "Now Playing" player for any page that plays sound in playback mode. Give it a title and the
-   prince artwork, and wire its pause / play buttons to the same switch as the ♪ button, so the app agrees with it. */
+/* No "Now Playing" player: make sure nothing is registered with it (older versions set a title and buttons). */
 function mediaSessionSync() {
-  const ms = navigator.mediaSession; if (!ms) return;
-  try {
-    const st = S.settings, title = customReady() ? st.musicName : st.musicSrc === "mine" ? "小王子" : "B612 原創小曲";
-    if (!ms.metadata || ms.metadata.title !== title) ms.metadata = new MediaMetadata({ title, artist: "B612 單字星球", album: "小王子", artwork: [{ src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }, { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" }] });
-    ms.playbackState = BGM.waNode || (BGM.el && !BGM.el.paused) ? "playing" : "paused";
-    if (!mediaSessionSync.wired) {
-      mediaSessionSync.wired = true;
-      const setMusic = on => { S.settings.music = on; save(); if (on) { const ac = audio(); if (ac && ac.state !== "running") ac.resume().catch(() => { }) } musicSync() };
-      ms.setActionHandler("play", () => setMusic(true));
-      ms.setActionHandler("pause", () => setMusic(false));
-      try { ms.setActionHandler("stop", () => setMusic(false)) } catch (e) { }
-      ["previoustrack", "nexttrack", "seekbackward", "seekforward", "seekto"].forEach(a => { try { ms.setActionHandler(a, null) } catch (e) { } });
-    }
-  } catch (e) { }
+  const ms = navigator.mediaSession; if (!ms || mediaSessionSync.cleared) return;
+  mediaSessionSync.cleared = true;
+  try { ms.metadata = null; ms.playbackState = "none"; ["play", "pause", "stop"].forEach(a => { try { ms.setActionHandler(a, null) } catch (e) { } }) } catch (e) { }
 }
 function musicStatus() {
   if (!S.settings.music) return "背景音樂已關閉";
