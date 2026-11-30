@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 開場故事版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 音樂續播版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -405,14 +405,20 @@ function waLoad(url) {
   return Promise.race([decode, timeout]).then(buf => (BGM.waBuf[url] = buf));
 }
 // remember where each song was, so pausing for a quiz picks up from the same spot instead of starting over
-// The spot is also kept in localStorage, so it survives iPhone reloading the page after you swipe away.
+/* The spot is also kept in sessionStorage, so it survives iPhone reloading the page after a short swipe away.
+   sessionStorage is emptied when the page is really closed (swiped away in the app switcher), and anything older
+   than 15 minutes is ignored too, so a fresh start begins the song from the top. */
 const songKey = url => url && url.startsWith("blob:") ? "custom" : url;
-BGM.waPos = (() => { try { return JSON.parse(localStorage.getItem("b612.musicPos")) || {} } catch (e) { return {} } })();
+const MUSIC_RESUME_MS = 15 * 60 * 1000;
+try { localStorage.removeItem("b612.musicPos") } catch (e) { }   // older versions kept it forever
+BGM.waPos = (() => {
+  try { const o = JSON.parse(sessionStorage.getItem("b612.musicPos")); return o && Date.now() - (o.at || 0) < MUSIC_RESUME_MS ? o.pos || {} : {} } catch (e) { return {} }
+})();
 function waStop() {
   const n = BGM.waNode;
   if (n && AC) {
     BGM.waPos[songKey(n._url)] = (n._off + AC.currentTime - n._t0) % n.buffer.duration;
-    try { localStorage.setItem("b612.musicPos", JSON.stringify(BGM.waPos)) } catch (e) { }
+    try { sessionStorage.setItem("b612.musicPos", JSON.stringify({ pos: BGM.waPos, at: Date.now() })) } catch (e) { }
   }
   try { n && n.stop() } catch (e) { } BGM.waNode = null;
 }
@@ -1518,7 +1524,7 @@ function renderSettings() {
 let authMode = "in", storyStep = 0, titleBusy = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Forget this device's progress (after logout / account deletion); sound settings stay with the phone.
-function wipeLocal() { const keep = S.settings; S = fresh(); S.settings = keep; byIdCache.clear(); try { localStorage.setItem(LS, JSON.stringify(S)); localStorage.removeItem("b612.musicPos") } catch (e) { } }
+function wipeLocal() { const keep = S.settings; S = fresh(); S.settings = keep; byIdCache.clear(); try { localStorage.setItem(LS, JSON.stringify(S)); localStorage.removeItem("b612.musicPos"); sessionStorage.removeItem("b612.musicPos") } catch (e) { } }
 function setProfile(o) { S.profile = Object.assign({ nick: "", exam: null, perDay: 40, setup: false }, S.profile || {}, o, { t: Date.now() }); save() }
 async function sbSync() {   // wait for a sync already running, then do one more so the account's progress is here
   if (!SB.user) return;
@@ -1749,7 +1755,7 @@ function renderStory() {
   cancelAnimationFrame(anim); anim = null;
   const s = STORY[storyStep], last = storyStep === STORY.length - 1, n = nickName();
   app.innerHTML = `
-  <section class="sect story enter" style="text-align:center;align-items:center">
+  <div class="center-screen"><section class="sect story enter" style="text-align:center;align-items:center">
     <canvas id="storyImg" width="40" height="40" style="width:120px;height:120px;image-rendering:pixelated" aria-hidden="true"></canvas>
     <p style="font-size:16px">${storyStep === 0 && n ? `${esc(n)}，你好！<br>` : ""}${esc(s.text)}</p>
     <p class="note">${storyStep + 1} / ${STORY.length}</p>
@@ -1758,7 +1764,7 @@ function renderStory() {
       <button class="btn gold center" id="stNext" style="flex:2">${last ? "降落到 B612" : "下一頁 →"}</button>
     </div>
     ${last ? "" : `<button class="story-skip" id="stSkip">跳過</button>`}
-  </section>`;
+  </section></div>`;
   const cv = document.getElementById("storyImg");
   if (["volHot", "star", "planet", "sunset"].includes(s.img)) {
     let tk = 0, last = 0; const loop = ts => { if (ts - last > 140) { last = ts; drawStory(cv, s.img, tk++) } anim = requestAnimationFrame(loop) };
