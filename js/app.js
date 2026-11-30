@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 設定整理版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 單字庫版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -242,16 +242,35 @@ function stars() { return ALL().filter(w => ws(w.id).s >= STAR_STAGE).length }
 function status(id) { const x = ws(id); if (!x.seen) return ["new", "還沒遇見"]; if (x.due <= today()) return ["baobab", "猴麵包樹"]; if (x.wr >= 3 && x.s < STAR_STAGE) return ["stubborn", "頑固單字"]; if (x.s >= STAR_STAGE) return ["star", "已點亮"]; return ["taming", "馴養中"] }
 /* One unit a day. Each morning the two new-word volcanoes split what is left of the current unit evenly (40 → 20+20,
    33 → 17+16, 44 → 22+22). Missed days are not caught up: you simply go on from the first word not yet started. */
-// New words always come from the book first (Day 1, Day 2, then b3, b4, ...). Words left over in the topic units
-// wait until the whole book is done, so a half-finished topic unit never pushes the book back.
-function isBookDeck(id) { return id === "d1" || id === "d2" || /^b\d+$/.test(id) }
-function firstNewWord(exclude = []) {
-  const unseen = ALL().filter(w => !ws(w.id).seen && !exclude.includes(w.id));
-  return unseen.find(w => isBookDeck(w.deck)) || unseen[0] || null;
-}
+/* ---------- 單字庫 ----------
+   Each word bank is a list of units (book Days or topics) and has its own constellation. New words come only from the
+   bank this person chose, unit by unit. A word that is in two banks exists once (its first copy), so learning it in one
+   bank counts in the other too; units list such words by that shared id. Your own words come after the bank. */
+const BANKS = [
+  { id: "hackers", name: "多益 Hackers", star: "玫瑰座", icon: "🌹", desc: "照 Hackers《新制多益 全新!TOEIC 單字大全》的單元順序學，適合手上有這本書、邊看書邊背的人。",
+    decks: () => DECKS.filter(d => d.id === "d1" || d.id === "d2" || /^b\d+$/.test(d.id)) },
+  { id: "topic", name: "多益主題單字", star: "狐狸座", icon: "🦊", desc: "照多益常考的職場情境分：辦公室、會議、行銷、客服、採購、財務、出差、物流。不需要任何書。",
+    decks: () => DECKS.filter(d => /^d([3-9]|10)$/.test(d.id)) },
+  { id: "movie", name: "電影單字", star: "帽子座", icon: "🎩", desc: "從電影台詞裡學單字，輕鬆一點的選擇。",
+    decks: () => DECKS.filter(d => d.id === "d0") },
+];
+const CANON = new Map(); BOOK_WORDS.forEach(w => CANON.set(w.w.toLowerCase(), w.id));
+const UNITS = {};
+BANKS.forEach(b => UNITS[b.id] = b.decks().map(d => ({ deck: d.id, title: d.title, ids: [...new Set(d.words.map(a => CANON.get(a[0].toLowerCase())).filter(Boolean))] })));
+function bankId() { const b = S.profile && S.profile.bank; return BANKS.some(x => x.id === b) ? b : "hackers" }
+function bankById(id) { return BANKS.find(b => b.id === id) }
+function bankIds(id) { return [...new Set(UNITS[id].flatMap(u => u.ids))] }
+function bankProgress(id) { const ids = bankIds(id), seen = ids.filter(x => ws(x).seen).length; return { seen, total: ids.length, done: seen >= ids.length } }
+function bankStarted(id) { return id === bankId() || bankIds(id).some(x => ws(x).seen) }
+// the unit a word is taught in, within the chosen bank (your own words have no unit)
+function unitOf(id) { return UNITS[bankId()].find(u => u.ids.includes(id)) || null }
+function unitLabel(id) { const u = unitOf(id); if (!u) return "我的單字"; const t = u.title.split(" · "); return /^Day/.test(t[0]) ? t[0] : t[t.length - 1] }   // "Day 3", or "辦公室日常"
 function unitPool(exclude = []) {
-  const first = firstNewWord(exclude); if (!first) return [];
-  return ALL().filter(w => w.deck === first.deck && !ws(w.id).seen && !exclude.includes(w.id)).map(w => w.id);
+  for (const u of UNITS[bankId()]) {
+    const ids = u.ids.filter(id => !ws(id).seen && !exclude.includes(id));
+    if (ids.length) return ids;
+  }
+  return (S.custom || []).filter(w => !ws(w.id).seen && !exclude.includes(w.id)).map(w => w.id);
 }
 function oneUnitADay() { return perDay() >= 40 }
 function splitPool(pool) {
@@ -293,7 +312,7 @@ function streak() {
 }
 function daysLeft() { const E = examDay(); return E ? Math.max(0, E - today()) : null }
 function examLabel() { const E = examDay(); if (!E) return ""; const d = new Date(E * 864e5); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}` }
-function currentDeck() { const w = firstNewWord(); const id = w ? w.deck : null; const d = DECKS.find(d => d.id === id); return d ? d.title : (id ? "我的單字" : "全部遇見了") }
+function currentDeck() { const p = unitPool(); if (!p.length) return bankById(bankId()).star + "完整亮起了"; const u = unitOf(p[0]); return u ? u.title : "我的單字" }
 
 /* ---------- 發音 ---------- */
 let voices = [];
@@ -790,7 +809,7 @@ function render() {
   cancelAnimationFrame(anim); anim = null;
   ensureToday();
   setTimeout(musicSync, 0);
-  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly, title: renderTitle, about: renderAbout, welcome: renderWelcome, auth: renderAuth, reset: renderReset, setup: renderSetup, story: renderStory })[view]();
+  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly, title: renderTitle, about: renderAbout, banks: renderBanks, sky: renderSky, welcome: renderWelcome, auth: renderAuth, reset: renderReset, setup: renderSetup, story: renderStory })[view]();
 }
 function skyStage() { return S.today.done.filter(Boolean).length }
 const anims = { water: null, dome: null };
@@ -847,8 +866,8 @@ function renderHome() {
   const T = S.today, due = dueWords().length, st = streak(), nStars = stars(), total = ALL().length, anySeen = seenCount() > 0;
   const allDone = T.done.every(Boolean);
   const vols = [
-    { t: "活火山 · 第一座", s: T.v1.length ? `${deckTitle(byId(T.v1[0]).deck)} · 新單字 ${T.v1.length} 個` : "這個單元學完了，改成隨機複習", lock: false },
-    { t: "活火山 · 第二座", s: T.v2.length ? `${deckTitle(byId(T.v2[0]).deck)} · 新單字 ${T.v2.length} 個` : "這個單元學完了，改成隨機複習", lock: !T.done[0] },
+    { t: "活火山 · 第一座", s: T.v1.length ? `${unitLabel(T.v1[0])} · 新單字 ${T.v1.length} 個` : "這個單元學完了，改成隨機複習", lock: false },
+    { t: "活火山 · 第二座", s: T.v2.length ? `${unitLabel(T.v2[0])} · 新單字 ${T.v2.length} 個` : "這個單元學完了，改成隨機複習", lock: !T.done[0] },
     { t: "死火山", s: due ? `複習到期單字 ${Math.min(due, 30)} 個` : "今天學過的字再考一次", lock: !anySeen },
   ];
   const wh = S.settings.waterHour, nx = nextStop(), water = canWater();
@@ -898,6 +917,7 @@ function renderHome() {
       <span><span class="t">拔猴麵包樹</span><br><span class="s">還有 ${due} 棵，每次拔 15 棵</span></span>
       <span class="tag clean">加碼</span></button>` : ""}
   </div>
+  ${bankProgress(bankId()).done ? `<button class="btn gold center" id="nextBank">${bankById(bankId()).icon} ${bankById(bankId()).star}完整亮起了！要不要選下一個單字庫？</button>` : ""}
   <p class="note">每座火山每天只能清一次，午夜會重新冒煙；沒清的機會不會留到明天。</p>
   ${needBackup() ? `<div class="install" id="bk">
     <div class="row"><b>幫進度拍張照吧</b><button class="btn small" id="bkCopy">複製備份碼</button></div>
@@ -910,6 +930,7 @@ function renderHome() {
   </div>` : ""}
   <nav class="nav">
     <button class="btn" data-go="cards">星空圖鑑</button>
+    <button class="btn" data-go="sky">✦ 星座</button>
     <button class="btn" data-go="settings">設定</button>
   </nav>`;
   const cv = document.getElementById("scene");
@@ -932,6 +953,7 @@ function renderHome() {
   app.querySelectorAll("[data-vol]").forEach(b => b.onclick = () => startSession(+b.dataset.vol));
   app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
   const bk = document.getElementById("bkCopy"); if (bk) bk.onclick = () => copyBackup(() => renderHome());
+  const nb = document.getElementById("nextBank"); if (nb) nb.onclick = () => go("banks");
   const hi = document.getElementById("hideInstall"); if (hi) hi.onclick = () => { S.installHidden = true; save(); renderHome() };
 }
 
@@ -1322,6 +1344,7 @@ function renderSettings() {
   <section class="sect">
     <h3>學習計畫</h3>
     <div class="row" style="justify-content:space-between;gap:8px"><span>${examDay() ? `考試日期：${examLabel()}（還有 ${daysLeft()} 天）` : "沒有設定考試日期，慢慢學"}</span><button class="btn small" id="acExam">更改</button></div>
+    <div class="row" style="justify-content:space-between;gap:8px"><span>單字庫：${bankById(bankId()).icon} ${esc(bankById(bankId()).name)}</span><button class="btn small" id="acBank">更換</button></div>
     <label for="per">每天新單字數量（明天起生效）
       <select id="per">${[[40, "一天一個單元（約 40 字，兩座火山對半分）"], [30, "每天 30 個"], [20, "每天 20 個"], [10, "每天 10 個"]].map(([n, l]) => `<option value="${n}" ${perDay() === n ? "selected" : ""}>${l}</option>`).join("")}</select></label>
   </section>
@@ -1466,6 +1489,7 @@ function renderSettings() {
     }
   }
   $("acExam").onclick = () => go("setup");
+  $("acBank").onclick = () => go("banks");
   $("replayStory").onclick = () => { storyStep = 0; go("story") };
   $("aboutBtn").onclick = () => go("about");
   if (!SB.user) $("copyCode").onclick = () => copyBackup(null, $("code"));
@@ -1635,6 +1659,9 @@ function renderSetup() {
       <label class="opt"><input type="radio" name="suExam" value="no" ${hasExam ? "" : "checked"}> 沒有，慢慢學就好</label>
       <p class="note">有考試日期的話，複習會在考前安排完，主畫面也會倒數。</p>
     </fieldset>
+    <label for="suBank">想從哪個單字庫開始？
+      <select id="suBank">${BANKS.map(b => `<option value="${b.id}" ${bankId() === b.id ? "selected" : ""}>${b.icon} ${b.name}</option>`).join("")}</select></label>
+    <p class="note" id="suBankDesc">${esc(bankById(bankId()).desc)}</p>
     <label for="suPace">學習步調
       <select id="suPace">${[[40, "一天一個單元（約 40 字，兩座火山對半分）"], [30, "每天 30 個新字"], [20, "每天 20 個新字"], [10, "每天 10 個新字"]].map(([n, l]) => `<option value="${n}" ${(p.perDay || 40) === n ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     <label for="suMusic">背景音樂
@@ -1644,6 +1671,7 @@ function renderSetup() {
   </form>`;
   const $ = id => document.getElementById(id);
   $("suMusic").onchange = e => { const v = e.target.value; S.settings.music = v !== "off"; if (v !== "off") S.settings.musicSrc = v; save(); musicSync() };
+  $("suBank").onchange = e => { $("suBankDesc").textContent = bankById(e.target.value).desc };
   $("suDate").onfocus = () => { app.querySelector('[name="suExam"][value="yes"]').checked = true };
   $("suForm").onsubmit = e => {
     e.preventDefault();
@@ -1656,9 +1684,87 @@ function renderSetup() {
       if (exam <= t) { toast("考試日期要在今天之後"); return }
     }
     const pace = +$("suPace").value; S.settings.perDay = pace;
-    setProfile({ nick, exam, perDay: pace, setup: true });
+    const bank = $("suBank").value, changed = bank !== bankId();
+    setProfile({ nick, exam, perDay: pace, bank, setup: true });
+    if (changed && S.today && !S.today.done[0] && !S.today.done[1]) { S.today = null; ensureToday() }
     route();
   };
+}
+
+/* ---------- 選單字庫 ---------- */
+function chooseBank(id) {
+  if (id === bankId()) return;
+  setProfile({ bank: id });
+  // today's volcanoes switch right away if neither has been started; otherwise the new bank starts tomorrow
+  const T = S.today;
+  if (T && !T.done[0] && !T.done[1]) { S.today = null; ensureToday(); toast("換好了，今天的火山已經改成「" + bankById(id).name + "」") }
+  else toast("換好了，明天開始學「" + bankById(id).name + "」");
+}
+function renderBanks() {
+  const cur = bankId();
+  app.innerHTML = `
+  <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="返回">✕</button><h2 style="font-size:18px">單字庫</h2></div>
+  <p class="note">一次學一套，隨時可以換。換過去會從那一套還沒學的地方開始，原本的進度都會留著；兩套都有的字只要學一次。</p>
+  <div class="list">${BANKS.map(b => {
+    const p = bankProgress(b.id), pct = Math.round(p.seen / Math.max(1, p.total) * 100);
+    return `<section class="sect bankcard ${b.id === cur ? "on" : ""}">
+      <div class="row" style="justify-content:space-between;gap:8px"><h3>${b.icon} ${esc(b.name)}</h3>${b.id === cur ? `<span class="tag clean">正在學</span>` : ""}</div>
+      <p class="note">${esc(b.desc)}</p>
+      <div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
+      <p class="note">學過 ${p.seen} / ${p.total} 個字 · 星座：${b.star}${p.done ? " · 已完整亮起 ✦" : ""}</p>
+      ${b.id === cur ? "" : `<div class="row" style="justify-content:flex-start"><button class="btn small" data-bank="${b.id}">改學這套</button></div>`}
+    </section>`;
+  }).join("")}</div>`;
+  document.getElementById("back").onclick = () => go("home");
+  app.querySelectorAll("[data-bank]").forEach(btn => btn.onclick = () => { chooseBank(btn.dataset.bank); renderBanks() });
+}
+
+/* ---------- 星座 ----------
+   Every word bank you have started is a constellation. Its stars light up in order as you meet the bank's words,
+   so a half-learned bank is a half-lit constellation. Banks you never chose do not appear at all. */
+const CONST_SHAPES = {
+  hackers: { pts: [[50, 12], [36, 22], [64, 22], [32, 38], [68, 38], [50, 46], [50, 64], [38, 74], [50, 90]], lines: [[0, 1], [0, 2], [1, 3], [2, 4], [3, 5], [4, 5], [5, 6], [6, 7], [6, 8]] },
+  topic: { pts: [[22, 14], [34, 40], [50, 34], [66, 40], [78, 14], [72, 58], [50, 86], [28, 58]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 0]] },
+  movie: { pts: [[8, 72], [24, 64], [36, 42], [50, 26], [64, 40], [76, 58], [92, 70], [50, 76]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 0]] },
+};
+function drawConstellation(cv, id, tk) {
+  const ctx = cv.getContext("2d"), w = cv.width, h = cv.height, sh = CONST_SHAPES[id];
+  const p = bankProgress(id), lit = p.done ? sh.pts.length : Math.floor(p.seen / Math.max(1, p.total) * sh.pts.length);
+  ctx.fillStyle = "#0f1430"; ctx.fillRect(0, 0, w, h);
+  const r = seeded(id.length * 7 + 3); for (let i = 0; i < 40; i++) { ctx.fillStyle = (i + tk) % 9 === 0 ? "#8a87b8" : "#3a3f74"; ctx.fillRect(Math.floor(r() * w), Math.floor(r() * h), 1, 1) }
+  const xy = ([x, y]) => [Math.round(8 + x / 100 * (w - 16)), Math.round(6 + y / 100 * (h - 12))];
+  sh.lines.forEach(([a, b]) => {
+    const on = a < lit && b < lit, [x1, y1] = xy(sh.pts[a]), [x2, y2] = xy(sh.pts[b]), n = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
+    ctx.fillStyle = on ? "rgba(242,193,78,.55)" : "rgba(170,168,204,.18)";
+    for (let i = 0; i <= n; i += 2) ctx.fillRect(Math.round(x1 + (x2 - x1) * i / n), Math.round(y1 + (y2 - y1) * i / n), 1, 1);
+  });
+  sh.pts.forEach((pt, i) => {
+    const [x, y] = xy(pt);
+    if (i < lit) { const big = (tk + i * 3) % 10 < 7; ctx.fillStyle = PAL.y; ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3); if (big) { ctx.fillStyle = PAL.w; ctx.fillRect(x, y, 1, 1) } }
+    else { ctx.fillStyle = "#4d5088"; ctx.fillRect(x, y, 1, 1) }
+  });
+}
+function renderSky() {
+  cancelAnimationFrame(anim); anim = null;
+  const mine = BANKS.filter(b => bankStarted(b.id));
+  app.innerHTML = `
+  <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到星球">✕</button><h2 style="font-size:18px">我的星座</h2></div>
+  <p class="note">每個單字庫都是一個星座。學得越多，星座就越亮；整套學完，星座會完整亮起。</p>
+  <div class="list">${mine.map(b => {
+    const p = bankProgress(b.id), n = CONST_SHAPES[b.id].pts.length, lit = p.done ? n : Math.floor(p.seen / Math.max(1, p.total) * n);
+    return `<section class="sect" style="align-items:center;text-align:center">
+      <canvas class="constel" data-c="${b.id}" width="96" height="72" aria-label="${b.star}，亮了 ${lit} / ${n} 顆星"></canvas>
+      <h3>${b.icon} ${b.star}</h3>
+      <p class="note">${esc(b.name)} · 亮了 ${lit} / ${n} 顆星 · 學過 ${p.seen} / ${p.total} 個字${b.id === bankId() ? " · 正在學" : ""}</p>
+    </section>`;
+  }).join("")}</div>
+  <div class="row" style="justify-content:center;margin-top:12px"><button class="btn small" id="toBanks">換單字庫</button></div>`;
+  const cvs = [...app.querySelectorAll("[data-c]")];
+  let tk = 0, last = 0; const draw = () => cvs.forEach(c => drawConstellation(c, c.dataset.c, tk));
+  draw();
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) { const loop = ts => { if (ts - last > 200) { last = ts; tk++; draw() } anim = requestAnimationFrame(loop) }; anim = requestAnimationFrame(loop) }
+  document.getElementById("back").onclick = () => go("home");
+  document.getElementById("toBanks").onclick = () => go("banks");
 }
 
 /* ---------- 關於 B612 與隱私 ---------- */

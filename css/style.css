@@ -63,7 +63,7 @@ button{touch-action:manipulation}
 .tag.clean{background:#24463a;color:var(--ok)}
 .tag.lock{background:#2a2d48;color:var(--muted)}
 .list{display:flex;flex-direction:column;gap:10px}
-.nav{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nav{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .nav .btn{text-align:center}
 .note{font-size:12px;color:var(--muted)}
 .install{background:#2b1f3f;border:3px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px;font-size:13px}
@@ -174,3 +174,5 @@ textarea{min-height:110px;font-family:var(--font-en);font-size:14px;resize:verti
 .story-skip{position:absolute;top:8px;right:10px;background:none;border:0;padding:4px 6px;font:inherit;font-size:12px;color:var(--muted);text-decoration:underline;cursor:pointer}
 .center-screen{min-height:calc(100dvh - 60px);display:flex;flex-direction:column;justify-content:center}
 .linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--gold);text-decoration:underline;cursor:pointer}
+.bankcard.on{border-color:var(--gold)}
+.constel{width:100%;max-width:240px;aspect-ratio:4/3;image-rendering:pixelated;border:3px solid var(--line)}
