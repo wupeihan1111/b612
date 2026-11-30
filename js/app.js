@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 書本優先版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 克漏字銀河版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -527,10 +527,24 @@ function drawScene(cv, tick, opt) {
   }
   const r1 = seeded(7);
   for (let i = 0; i < 55; i++) { const x = Math.floor(r1() * W), y = Math.floor(r1() * H); const tw = (Math.floor(tick / 3) + i) % 9 === 0; ctx.fillStyle = tw ? "#ffffff" : (sunset ? "rgba(255,230,200,.35)" : "rgba(200,205,255,.45)"); ctx.fillRect(x, y, 1, 1) }
-  const r2 = seeded(42);
-  for (let i = 0; i < Math.min(opt.stars, 400); i++) {
-    let x = 4 + Math.floor(r2() * (W - 8)), y = 3 + Math.floor(r2() * (H - 6));
-    if (Math.hypot(x - PX, y - PY) < PR + 18) continue;
+  // Milky Way: older lit stars sink into a band behind the planet; it gets denser and brighter as words pile up
+  STAR_HIT.length = 0; GALAXY.ids = [];
+  const ids = opt.starIds || [], bright = ids.slice(0, BRIGHT_STARS), deep = ids.slice(BRIGHT_STARS);
+  if (deep.length) {
+    GALAXY.ids = deep;
+    const glow = Math.min(.3, .08 + deep.length / 700 * .22);
+    for (let x = 0; x < W; x++) { const c = galaxyY(x); ctx.fillStyle = `rgba(190,200,255,${glow / 2})`; ctx.fillRect(x, Math.round(c - 7), 1, 14); ctx.fillStyle = `rgba(220,225,255,${glow})`; ctx.fillRect(x, Math.round(c - 3), 1, 6) }
+    deep.forEach((id, i) => {
+      const r = seeded(hashId(id)), x = Math.floor(r() * W), off = (r() + r() + r() - 1.5) * 4.5, y = Math.round(galaxyY(x) + off);
+      ctx.fillStyle = (Math.floor(tick / 4) + i) % 11 === 0 ? "#ffffff" : r() < .5 ? "#fff2c4" : "#d8dcff"; ctx.fillRect(x, y, 1, 1);
+    });
+  }
+  // the most recent lit stars stay big and tappable; each word keeps its own spot in the sky
+  for (let i = 0; i < bright.length; i++) {
+    const r2 = seeded(hashId(bright[i])); let x, y, k = 0;
+    do { x = 4 + Math.floor(r2() * (W - 8)); y = 3 + Math.floor(r2() * (H - 6)) } while ((Math.hypot(x - PX, y - PY) < PR + 18 || STAR_HIT.some(h => Math.abs(h.x - x) < 4 && Math.abs(h.y - y) < 4)) && ++k < 40);
+    if (k >= 40) continue;
+    STAR_HIT.push({ x, y, id: bright[i] });
     const on = (Math.floor(tick / 2) + i) % 7 !== 0;
     ctx.fillStyle = on ? "#ffe9a8" : "#f2c14e"; ctx.fillRect(x, y, 1, 1); ctx.fillRect(x - 1, y, 1, 1); ctx.fillRect(x + 1, y, 1, 1); ctx.fillRect(x, y - 1, 1, 1); ctx.fillRect(x, y + 1, 1, 1);
     if (on) { ctx.fillStyle = "#fff"; ctx.fillRect(x, y, 1, 1) }
@@ -679,8 +693,21 @@ function bindWalk(cv, bubble) {
     if (!walker.dragging) return; walker.dragging = false;
     if (moved < 6 && performance.now() - st < 400) {
       walker.vel = 0;
+      const r = cv.getBoundingClientRect(), tx = (lastTap.x - r.left) / r.width * W, ty = (lastTap.y - r.top) / r.height * H;
+      // a tap on a gold star shows the word it stands for
+      let best = null, bd = 6;
+      STAR_HIT.forEach(h => { const d = Math.hypot(h.x - tx, h.y - ty); if (d < bd) { bd = d; best = h } });
+      if (best && byId(best.id)) {
+        const w = byId(best.id); bubble.textContent = "⭐ " + w.w + "　" + w.zh; bubble.hidden = false; speak(w.w);
+        clearTimeout(princeTalk.t); princeTalk.t = setTimeout(() => bubble.hidden = true, 2600); return;
+      }
+      // a tap on the Milky Way picks one of the older stars at random
+      if (GALAXY.ids.length && Math.abs(ty - galaxyY(tx)) < 6 && Math.hypot(tx - PX, ty - PY) > PR + 2) {
+        const w = byId(GALAXY.ids[Math.floor(Math.random() * GALAXY.ids.length)]);
+        if (w) { bubble.textContent = `🌌 銀河裡有 ${GALAXY.ids.length} 顆星，這顆是 ${w.w}　${w.zh}`; bubble.hidden = false; speak(w.w); clearTimeout(princeTalk.t); princeTalk.t = setTimeout(() => bubble.hidden = true, 3200); return }
+      }
       // once she has warmed up to you (7 waterings), tapping near the rose lets her speak
-      const r = cv.getBoundingClientRect(), [rx, ry] = polar(PR, PLACES.rose + walker.phi);
+      const [rx, ry] = polar(PR, PLACES.rose + walker.phi);
       const near = Math.hypot((lastTap.x - r.left) / r.width * W - rx, (lastTap.y - r.top) / r.height * H - ry) < 14;
       princeTalk(bubble, near && S.roseDays.length >= 7 && Math.cos(PLACES.rose + walker.phi) > -0.2 ? "rose" : "prince");
     }
@@ -707,12 +734,19 @@ const anims = { water: null, dome: null };
 // Soot from a day with no volcano cleared stays until the first volcano of today is cleared.
 function ashToday() { const t = today(); return S.sunsets.length > 0 && Math.min(...S.sunsets) < t - 1 && !S.sunsets.includes(t - 1) && !S.today.done.some(Boolean) }
 function canWater() { return waterHourNow() && S.today.done.some(Boolean) && !S.roseDays.includes(today()) }
+// Each lit star is one mastered word; the order is fixed so a word keeps its place in the sky.
+const STAR_HIT = [];
+const BRIGHT_STARS = 30, GALAXY = { ids: [] };
+function galaxyY(x) { return 8 + x * 0.58 }
+function hashId(id) { let h = 2166136261; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 233280) || 1 }
+// newest first: words lit or reviewed most recently are the big stars, the rest go to the Milky Way
+function starIds() { return ALL().filter(w => ws(w.id).s >= STAR_STAGE).sort((a, b) => (ws(b.id).t || 0) - (ws(a.id).t || 0)).map(w => w.id) }
 function sceneOpts(sky) {
   const t = today();
   const gifts = STOPS.filter(st => st.gift && S.visited.includes(st.id)).map(st => st.gift);
   const p = anims.water ? Math.min(1, (performance.now() - anims.water.t0) / 3200) : null;
   const d = anims.dome ? Math.max(0, 1 - (performance.now() - anims.dome.t0) / 1800) : (sky === 3 ? 0 : null);
-  return { sky, jump, gifts, fox: metFox(), ash: ashToday(), love: S.roseDays.length, water: p, dome: d, stars: stars(), done: S.today.done, streak: streak(), baobabs: dueWords().map(w => t - ws(w.id).due).sort((a, b) => b - a) };
+  return { sky, jump, gifts, fox: metFox(), ash: ashToday(), love: S.roseDays.length, water: p, dome: d, stars: stars(), starIds: starIds(), done: S.today.done, streak: streak(), baobabs: dueWords().map(w => t - ws(w.id).due).sort((a, b) => b - a) };
 }
 function startAnim(cv, sunset, journey) {
   let last = 0; const total = ALL().length || 1;
@@ -770,6 +804,7 @@ function renderHome() {
     <canvas class="scene" id="scene" width="${W}" height="${H}" tabindex="0" role="img" aria-label="B612 星球：小王子、玫瑰、三座火山${due ? `和 ${due} 棵猴麵包樹` : ""}，天上有 ${nStars} 顆點亮的星星。左右滑動可以繞著星球走，點一下小王子會說話"></canvas>
     <p class="bubble" id="bubble" hidden></p>
     <span class="hint">← 左右滑動繞星球 →</span>
+    <span class="skycount" title="每一顆金色星星是一個馴養熟的單字，點它看是哪個字">⭐ 已點亮 ${nStars} 顆</span>
   </div>
   <p class="line">${esc(line)}</p>
   <button class="journey" id="journeyBtn" aria-label="打開星球之旅">
@@ -899,12 +934,38 @@ function renderLearn() {
   };
   speak(w.w);
 }
+/* Cloze and word-family questions use the word's own example sentence with the word blanked out.
+   They only appear in reviews: first meet a word, then learn to use it. */
+const FAMILIES = window.B612_FAMILIES || {};
+function blankIn(sentence, form) {
+  const m = sentence && new RegExp("\\b" + form.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").exec(sentence);
+  return m ? { before: sentence.slice(0, m.index), word: m[0], after: sentence.slice(m.index + m[0].length) } : null;
+}
+function plural(w) { return /(s|x|ch|sh)$/.test(w) ? w + "es" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s" }
+function clozeFor(w) {
+  if (!w.ex || /\s/.test(w.w)) return null;
+  const b = blankIn(w.ex, w.w); if (b) return { blank: b, form: f => f };
+  if (/^n\./.test(w.pos)) { const p = blankIn(w.ex, plural(w.w)); if (p) return { blank: p, form: plural } }
+  return null;
+}
 function makeQ(id) {
   const w = byId(id), mode = SES.mode[id];
-  const types = mode === "new" ? ["en2zh", "en2zh", "zh2en"] : ["en2zh", "ear2zh", "zh2en"];
+  let types = mode === "new" ? ["en2zh", "en2zh", "zh2en"] : ["en2zh", "ear2zh", "zh2en"];
+  const cz = mode !== "new" ? clozeFor(w) : null, fam = mode !== "new" && FAMILIES[w.w.toLowerCase()] && blankIn(w.ex, w.w);
+  if (cz) types = types.concat(["cloze", "cloze"]);
+  if (fam) types = types.concat(["family", "family"]);
   const type = types[Math.floor(Math.random() * types.length)];
-  const others = ALL().filter(x => x.id !== id && x.zh !== w.zh && x.w.toLowerCase() !== w.w.toLowerCase());
+  if (type === "family") {
+    const opts = shuffle([{ w: w.w, pos: w.pos, zh: w.zh, self: true }, ...FAMILIES[w.w.toLowerCase()].map(([f, p, z]) => ({ w: f, pos: p, zh: z }))]);
+    return { id, type, opts, ans: opts.findIndex(o => o.self), blank: fam };
+  }
+  const others = ALL().filter(x => x.id !== id && x.zh !== w.zh && x.w.toLowerCase() !== w.w.toLowerCase() && !/\s/.test(x.w));
   const same = shuffle(others.filter(x => x.pos === w.pos)), diff = shuffle(others.filter(x => x.pos !== w.pos));
+  if (type === "cloze") {
+    const ds = same.filter(x => !blankIn(w.ex, x.w)).concat(diff).slice(0, 3);
+    const opts = shuffle([w, ...ds]).map(o => ({ w: cz.form(o.w), pos: o.pos, zh: o.zh, self: o === w }));
+    return { id, type, opts, ans: opts.findIndex(o => o.self), blank: cz.blank };
+  }
   const opts = shuffle([w, ...same.concat(diff).slice(0, 3)]);
   return { id, type, opts, ans: opts.indexOf(w) };
 }
@@ -917,7 +978,8 @@ function nextQ() {
 }
 function renderQuiz() {
   const q = SES.cur, w = byId(q.id), x = ws(q.id);
-  const prompts = { en2zh: "這個字是什麼意思？", ear2zh: "聽聽看，這是什麼意思？", zh2en: "哪一個英文是這個意思？" };
+  const prompts = { en2zh: "這個字是什麼意思？", ear2zh: "聽聽看，這是什麼意思？", zh2en: "哪一個英文是這個意思？", cloze: "克漏字：空格填哪個字？", family: "詞性題：空格要用哪一種形式？" };
+  const enOpts = q.type === "zh2en" || q.type === "cloze" || q.type === "family";
   app.innerHTML = `
   ${topBar(Object.keys(SES.first).length, SES.total, "火山清理進度")}
   <p class="prompt">${x.wr >= 3 ? "頑固單字出沒！ " : ""}${prompts[q.type]}</p>
@@ -925,28 +987,29 @@ function renderQuiz() {
     ${q.type === "en2zh" ? `<div class="row"><button class="word" id="w" lang="en">${esc(w.w)}</button><button class="speak" id="say" aria-label="播放發音">${speakerSvg()}</button></div><span class="pos">${esc(w.pos)}</span>` : ""}
     ${q.type === "ear2zh" ? `<button class="speak big" id="say" aria-label="播放發音">${speakerSvg(2)}</button><p class="note center">點喇叭可以重聽</p>` : ""}
     ${q.type === "zh2en" ? `<p class="zh" style="font-size:26px">${esc(w.zh)}</p><span class="pos">${esc(w.pos)}</span>` : ""}
+    ${q.blank ? `<p class="cloze" lang="en">${esc(q.blank.before)}<span class="gap" id="gap">______</span>${esc(q.blank.after)}</p>` : ""}
   </article>
   <div class="choices" id="choices">
-    ${q.opts.map((o, i) => `<button class="btn ${q.type === "zh2en" ? "en" : ""}" data-i="${i}" ${q.type === "zh2en" ? 'lang="en"' : ""}>${esc(q.type === "zh2en" ? o.w : o.zh)}</button>`).join("")}
+    ${q.opts.map((o, i) => `<button class="btn ${enOpts ? "en" : ""}" data-i="${i}" ${enOpts ? 'lang="en"' : ""}>${esc(enOpts ? o.w : o.zh)}</button>`).join("")}
   </div>
   <div id="reveal"></div>`;
   document.getElementById("quit").onclick = () => go("home");
   const say = document.getElementById("say"); if (say) say.onclick = () => speak(w.w);
   const wb = document.getElementById("w"); if (wb) wb.onclick = () => speak(w.w);
   app.querySelectorAll("[data-i]").forEach(b => b.onclick = () => answer(+b.dataset.i));
-  if (q.type !== "zh2en") speak(w.w);
+  if (q.type !== "zh2en" && !q.blank) speak(w.w);
 }
-function applySRS(id, ok) {
+function applySRS(id, ok, soft) {
   const mode = SES.mode[id], x = ws(id), t = today();
   if (mode === "new") { setWs(id, { t: Date.now(), seen: true, s: ok ? 1 : 0, due: clampDue(t + 1), wr: x.wr + (ok ? 0 : 1) }); return }
   if (mode === "practice") { if (!ok) setWs(id, { t: Date.now(), wr: x.wr + 1, due: Math.min(x.due, clampDue(t + 1)) }); return }
   if (ok) { const ns = Math.min(x.s + 1, 5); if (ns >= STAR_STAGE && x.s < STAR_STAGE) SES.newStars++; setWs(id, { t: Date.now(), s: ns, due: clampDue(t + INTERVALS[ns]) }) }
-  else setWs(id, { t: Date.now(), s: 0, due: clampDue(t + 1), wr: x.wr + 1 });
+  else setWs(id, { t: Date.now(), s: soft ? Math.max(0, x.s - 1) : 0, due: clampDue(t + 1), wr: x.wr + 1 });   // usage questions only step back one level
 }
 function answer(i) {
   if (SES.answered) return; SES.answered = true;
   const q = SES.cur, w = byId(q.id), ok = i === q.ans;
-  if (!(q.id in SES.first)) { SES.first[q.id] = ok; applySRS(q.id, ok); ok ? SES.right++ : SES.wrong++; save() }
+  if (!(q.id in SES.first)) { SES.first[q.id] = ok; applySRS(q.id, ok, !!q.blank); ok ? SES.right++ : SES.wrong++; save() }
   if (ok) { SES.combo++; SES.best = Math.max(SES.best, SES.combo) } else SES.combo = 0;
   if (!ok) { const r = SES.retries[q.id] || 0; if (r < 2) { SES.retries[q.id] = r + 1; SES.q.splice(Math.min(SES.q.length, 2), 0, q.id) } }
   blip(ok);
@@ -954,10 +1017,11 @@ function answer(i) {
   const btns = app.querySelectorAll("[data-i]"); btns.forEach(b => b.disabled = true);
   btns[q.ans].disabled = false; btns[q.ans].classList.add("right");
   const cb = document.getElementById("combo"); if (cb && SES.combo >= 3) cb.textContent = "連擊×" + SES.combo;
+  const gap = document.getElementById("gap"); if (gap) { gap.textContent = q.blank.word; gap.classList.add(ok ? "ok" : "no") }
   if (ok) {
     card.insertAdjacentHTML("beforeend", `<span class="pop" aria-hidden="true">+★</span>`);
-    if (q.type !== "en2zh") speak(w.w);
-    setTimeout(() => { if (SES && SES.cur === q) nextQ() }, q.type === "en2zh" ? 700 : 1100);
+    if (q.blank) speak(w.ex, 0.92); else if (q.type !== "en2zh") speak(w.w);
+    setTimeout(() => { if (SES && SES.cur === q) nextQ() }, q.blank ? 2400 : q.type === "en2zh" ? 700 : 1100);
     return;
   }
   btns[i].disabled = false; btns[i].classList.add("wrong");
@@ -968,7 +1032,7 @@ function answer(i) {
    <article class="card enter">
      <div class="row"><button class="word" id="w2" lang="en" style="font-size:28px">${esc(w.w)}</button><button class="speak" id="say2" aria-label="播放發音">${speakerSvg()}</button></div>
      <span class="pos">${esc(w.pos)}　<span style="font-family:var(--font-zh);color:var(--ink)">${esc(w.zh)}</span></span>
-     ${(() => { const c = q.opts[i]; return c && c.id !== w.id ? `<p class="chosen">你選的：<span lang="en">${esc(c.w)}</span> <span class="pos">${esc(c.pos)}</span> ＝ ${esc(c.zh)}</p>` : "" })()}
+     ${(() => { const c = q.opts[i]; return c && !c.self && c.id !== w.id ? `<p class="chosen">你選的：<span lang="en">${esc(c.w)}</span> <span class="pos">${esc(c.pos)}</span> ＝ ${esc(c.zh)}</p>` : "" })()}
      ${exHtml(w)}
      ${showHook ? hookHtml(w, true) : ""}
      ${w.tip ? `<div class="tip"><span class="lab">記憶小技巧</span>${esc(w.tip)}</div>` : ""}
