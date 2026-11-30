@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-01 · 單元修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-01 · 同步修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -169,7 +169,8 @@ function mergeStates(a, b) {
   // Two copies may have planned the same day differently. Then keep one plan whole (the one further along; on a tie
   // the one with progress behind it), never one plan's words with the other's "cleared" marks.
   const aFresh = !Object.values(a.words || {}).some(x => x.seen);
-  if (ta && tb && ta.day === tb.day) {
+  if (ta && tb && ta.day === tb.day && (ta.temp || tb.temp)) out.today = ta.temp ? tb : ta;
+  else if (ta && tb && ta.day === tb.day) {
     const same = ta.v1.join() === tb.v1.join() && ta.v2.join() === tb.v2.join();
     const na = ta.done.filter(Boolean).length, nb = tb.done.filter(Boolean).length;
     const pick = nb > na || (nb === na && aFresh) ? tb : ta;
@@ -202,6 +203,7 @@ async function sbPull() {
     if (remoteChanged) await sbPush(); else { SB.state = "ok"; SB.last = Date.now() }
     sbSnapshot(remote ? migrate(remote) : null);
   } catch (e) { SB.state = "error"; SB.busy = false }
+  finally { SB.syncedOnce = true; if (S.today && S.today.temp && (view === "home" || view === "result")) render() }
 }
 /* 進度時光機: the first sync of each day keeps a copy of the progress as it was before today, in table "snapshots".
    Only the last 7 days are kept. If the table was never created, this quietly does nothing. */
@@ -306,8 +308,17 @@ function todayPool() {
   if (oneUnitADay() && pool.length && pool.length < TAIL) pool = pool.concat(unitPool(pool));
   return pool;
 }
+/* Plan a new day only after this device has heard from the cloud, so every copy of the same account (Safari, the
+   home-screen app, another phone) gets the same plan instead of each making its own. Until then the day is a blank
+   placeholder that is never kept. Offline, or without an account, the day is planned right away. */
+function hasSession() { try { return !!SB.user || !!localStorage.getItem("b612.auth") } catch (e) { return !!SB.user } }
 function ensureToday() {
   const t = today();
+  if (hasSession() && !SB.syncedOnce && navigator.onLine !== false && !(S.today && S.today.day === t && !S.today.temp)) {
+    if (!S.today || S.today.day !== t) S.today = { day: t, v1: [], v2: [], done: [false, false, false], temp: true };
+    return;
+  }
+  if (S.today && S.today.temp) S.today = null;
   if (S.today && S.today.day === t) {
     // Today's volcanoes are fixed in the morning. They are planned again only while neither new-word volcano has
     // been started: when an older version planned them, or when there were no new words and units were added since.
@@ -1566,7 +1577,7 @@ function renderTitle() {
         if (SB.user) { const t = document.getElementById("titleTap"); if (t) { t.textContent = "正在同步進度⋯"; t.classList.remove("blink") } await sbSync() }
       }
     } catch (e) { }
-    titleBusy = false; route();
+    SB.syncedOnce = true; titleBusy = false; route();
   };
 }
 
@@ -1957,7 +1968,11 @@ async function copyBackup(after, box) {
 }
 function speakerSvg(s = 1) { return `<svg width="${20 * s}" height="${18 * s}" viewBox="0 0 10 9" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor"><rect x="0" y="3" width="2" height="3"/><rect x="2" y="2" width="1" height="5"/><rect x="3" y="1" width="1" height="7"/><rect x="4" y="0" width="1" height="9"/><rect x="6" y="3" width="1" height="3"/><rect x="7" y="2" width="1" height="1"/><rect x="7" y="6" width="1" height="1"/><rect x="8" y="1" width="1" height="1"/><rect x="8" y="7" width="1" height="1"/><rect x="9" y="2" width="1" height="5"/></g></svg>` }
 
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S.today && S.today.day !== today() && (view === "home" || view === "result")) go("home") });
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden || !S.today || S.today.day === today() || (view !== "home" && view !== "result")) return;
+  if (SB.user) { SB.syncedOnce = false; await sbSync(); SB.syncedOnce = true }
+  go("home");
+});
 /* ---------- 更新 ----------
    version.json on the site names the newest version. When it differs from this copy, a banner offers to reload,
    which fetches the new files (the service worker always asks the network first). Progress is untouched. */
@@ -1979,6 +1994,7 @@ function showUpdate(v) {
   };
 }
 setTimeout(() => checkUpdate(false), 1500);
+setTimeout(() => { if (!SB.syncedOnce) { SB.syncedOnce = true; if (view === "home") render() } }, 8000);   // never wait on the cloud forever
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(false) });
 sbInit();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
