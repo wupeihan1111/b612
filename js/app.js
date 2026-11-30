@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-11-30 · 背景播放版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-11-30 · 播放器版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -394,7 +394,7 @@ function waPlay(url) {
     waStop();
     const n = ac.createBufferSource(); n.buffer = buf; n.loop = true; n.connect(BGM.waGain);
     n._url = url; n._off = (BGM.waPos[url] || 0) % buf.duration; n._t0 = ac.currentTime; n.start(0, n._off);
-    BGM.waNode = n; BGM.err = "";
+    BGM.waNode = n; BGM.err = ""; mediaSessionSync();
   }).catch(e => { BGM.waLoading = null; BGM.err = "音樂檔讀取失敗：" + (e && (e.message || e.name) || "未知") });
 }
 function mediaEl() {
@@ -424,6 +424,25 @@ function musicSync() {
     } else if (!el.paused) el.pause();
   }
   const mb = document.getElementById("mbtn"); if (mb) { mb.classList.toggle("off", !S.settings.music); mb.setAttribute("aria-pressed", String(S.settings.music)) }
+  mediaSessionSync();
+}
+/* iPhone shows a "Now Playing" player for any page that plays sound in playback mode. Give it a title and the
+   prince artwork, and wire its pause / play buttons to the same switch as the ♪ button, so the app agrees with it. */
+function mediaSessionSync() {
+  const ms = navigator.mediaSession; if (!ms) return;
+  try {
+    const st = S.settings, title = customReady() ? st.musicName : st.musicSrc === "mine" ? "小王子" : "B612 原創小曲";
+    if (!ms.metadata || ms.metadata.title !== title) ms.metadata = new MediaMetadata({ title, artist: "B612 單字星球", album: "小王子", artwork: [{ src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }, { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" }] });
+    ms.playbackState = BGM.waNode || (BGM.el && !BGM.el.paused) ? "playing" : "paused";
+    if (!mediaSessionSync.wired) {
+      mediaSessionSync.wired = true;
+      const setMusic = on => { S.settings.music = on; save(); if (on) { const ac = audio(); if (ac && ac.state !== "running") ac.resume().catch(() => { }) } musicSync() };
+      ms.setActionHandler("play", () => setMusic(true));
+      ms.setActionHandler("pause", () => setMusic(false));
+      try { ms.setActionHandler("stop", () => setMusic(false)) } catch (e) { }
+      ["previoustrack", "nexttrack", "seekbackward", "seekforward", "seekto"].forEach(a => { try { ms.setActionHandler(a, null) } catch (e) { } });
+    }
+  } catch (e) { }
 }
 function musicStatus() {
   if (!S.settings.music) return "背景音樂已關閉";
