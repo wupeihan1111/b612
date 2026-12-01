@@ -175,6 +175,51 @@
     check("同步完成後：排出真正的計畫", [!!S.today.temp, plan()], [false, [20, 20]]);
     localStorage.removeItem("b612.auth");
     reset(); S.today = null; ensureToday(); check("沒帳號（試玩）：直接排好", plan(), [20, 20]);
+
+    sec("八、種子與花園");
+    const seedCode = rows => SEED_TAG + btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, seeds: rows }))));
+    const bookWord = byId(UNITS.hackers[3].ids[0]), learnedWord = byId(UNITS.hackers[0].ids[0]);
+    const many = n => Array.from({ length: n }, (_, i) => ["seedword" + "abcdefghijklmnopqrstuvwxyz"[i % 26] + "abcdefghijklmnopqrstuvwxyz"[Math.floor(i / 26)], "n.", "種子" + i, "", "", null]);
+    const day = d => { S.today = null; window.__day = d };
+    const plantAll = ok => { startSession(5); const ids = Object.keys(SES.mode); ids.forEach(id => { SES.first[id] = ok; applySRS(id, ok) }); SES = null; return ids };
+    const water = (ok, soft) => { startSession(6); const ids = Object.keys(SES.mode); ids.forEach(id => { SES.first[id] = ok; applySRS(id, ok, soft) }); SES = null; return ids };
+    reset(); ensureToday(); learn([learnedWord.id]);
+    { const rows = [["vase", "n.", "花瓶", "A vase sits on the desk.", "桌上有個花瓶。", null], [bookWord.w.toUpperCase(), "v.", "書裡也有", "", "", null], [learnedWord.w, "n.", "火山學過", "", "", null]];
+      check("貼上種子碼：3 個字都收進來", addSeeds(parseSeedCode(seedCode(rows))), 3);
+      check("同一段再貼一次：不會重複", addSeeds(parseSeedCode(seedCode(rows))), 0);
+      check("不是種子碼：擋下來", (() => { try { parseSeedCode("hello"); return "收下了" } catch (e) { return "擋下" } })(), "擋下");
+      check("已經在火山學過的字：不會變成種子", seedWords().some(w => w.id === learnedWord.id), false);
+      check("拼法跟單字庫一樣（不分大小寫）：就是單字庫那個字", seedWords()[1].id, bookWord.id);
+      check("種子袋：2 顆", bagIds().length, 2) }
+    { const ss = S.sunsets.length; const ids = plantAll(true);
+      check("播種：一次種下種子袋裡的 2 顆", ids.length, 2);
+      check("播種：不算看過夕陽、不算清火山", [S.sunsets.length - ss, S.today.done], [0, [false, false, false]]);
+      check("種下去答對：冒芽（第 1 級）、明天口渴", [ws("s-vase").s, ws("s-vase").due - t0, ws("s-vase").g], [1, 1, true]);
+      check("種下的字有自己的一格", [ws("s-vase").plot, ws(bookWord.id).plot].sort(), [0, 1]);
+      check("種子學過的字：不算旅程、不出現在死火山", [seenCount(), dueWords().length], [1, 0]);
+      check("單字庫排到花園先學的字：跳過", unitPool().includes(bookWord.id), false) }
+    reset(); ensureToday(); addSeeds(parseSeedCode(seedCode(many(45))));
+    plantAll(true); check("一天最多種 10 顆", [growingIds().length, canPlant()], [10, 0]);
+    for (let d = 1; d <= 2; d++) { gardenWords().forEach(w => S.words[w.id].planted -= 1) }
+    plantAll(true); gardenWords().forEach(w => S.words[w.id].planted -= 5); plantAll(true); gardenWords().forEach(w => S.words[w.id].planted -= 5);
+    check("花園最多 30 株：滿了就不能再種", [growingIds().length, canPlant()], [30, 0]);
+    reset(); ensureToday(); addSeeds(parseSeedCode(seedCode([["vase", "n.", "花瓶", "", "", null]]))); plantAll(true);
+    S.words["s-vase"].due = t0;
+    check("到期的種子：口渴，在花園澆水，不在死火山", [thirstyIds(), dueWords().length], [["s-vase"], 0]);
+    S.words["s-vase"].s = 3; water(true);
+    check("澆水答對：長大一階；第 4 級開花", [ws("s-vase").s, ws("s-vase").bloom], [4, t0]);
+    check("開花不變星星", stars(), 0);
+    check("開花當天還在花園", [growingIds(), pendingDrawings()], [["s-vase"], []]);
+    S.words["s-vase"].bloom = t0 - 1;
+    check("隔天：等著畫進植物圖鑑", pendingDrawings(), ["s-vase"]);
+    setWs("s-vase", { drawn: t0, fresh: true });
+    check("畫進圖鑑：格子空出來", [growingIds().length, bookIds()], [0, ["s-vase"]]);
+    S.words["s-vase"].due = t0; water(false);
+    check("圖鑑裡的花答錯：枯萎、回到花園重新長", [ws("s-vase").s, ws("s-vase").drawn, growingIds(), ws("s-vase").wilts], [0, 0, ["s-vase"], [t0]]);
+    S.words["s-vase"] = Object.assign(S.words["s-vase"], { s: 2, due: t0 + 3 });
+    { startSession(7); check("陪種子說說話：都是練習", Object.values(SES.mode).every(m => m === "practice"), true);
+      applySRS("s-vase", true); SES = null; check("練習答對：不升級", ws("s-vase").s, 2) }
+    { const a = copy(S), b = copy(S); a.seeds = []; check("同步合併：兩邊的種子合在一起", mergeStates(a, b).seeds.map(sd => sd.w), ["vase"]) }
   } catch (e) {
     fail++; out.insertAdjacentHTML("beforeend", `<div class="t no">✗ 測試本身出錯：${String(e && e.stack || e).replace(/</g, "&lt;")}</div>`);
   }

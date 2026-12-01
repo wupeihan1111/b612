@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-01 · 登入修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-02 · 花園版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -85,7 +85,7 @@ function toast(msg, ms = 2600) { const t = document.getElementById("toast"); t.t
 
 /* ---------- 進度存檔 ---------- */
 const LS = "b612.v2";
-function fresh() { return { v: 2, words: {}, today: null, sunsets: [], visited: [], foxDays: [], roseDays: [], shieldDay: null, landing: null, settings: { perDay: 40, rate: 0.9, voice: "", sfx: true, waterHour: 21, music: true, musicVol: 0.5, musicSrc: "mine", musicName: "" }, custom: [], installHidden: false, guest: false, profile: null, storySeen: false, updatedAt: 0 } }
+function fresh() { return { v: 2, words: {}, today: null, sunsets: [], visited: [], foxDays: [], roseDays: [], shieldDay: null, landing: null, settings: { perDay: 40, rate: 0.9, voice: "", sfx: true, waterHour: 21, music: true, musicVol: 0.5, musicSrc: "mine", musicName: "" }, custom: [], seeds: [], installHidden: false, guest: false, profile: null, storySeen: false, updatedAt: 0 } }
 function migrate(st) {
   // Fox affinity from before the fox moved to Earth becomes rose affinity; the fox hour becomes the watering hour.
   if (st.foxDays && st.foxDays.length) { st.roseDays = [...new Set([...(st.roseDays || []), ...st.foxDays])].sort((a, b) => a - b); st.foxDays = [] }
@@ -165,6 +165,7 @@ function mergeStates(a, b) {
   const uni = (p, q) => [...new Set([...(p || []), ...(q || [])])].sort((m, n) => (m > n ? 1 : m < n ? -1 : 0));
   out.sunsets = uni(a.sunsets, b.sunsets); out.foxDays = []; out.roseDays = uni(a.roseDays, b.roseDays); out.shieldDay = a.shieldDay || b.shieldDay || null; out.visited = uni(a.visited, b.visited);
   const cust = {}; [...(a.custom || []), ...(b.custom || [])].forEach(c => { cust[c.w.toLowerCase()] = cust[c.w.toLowerCase()] || c }); out.custom = Object.values(cust);
+  out.seeds = mergeSeeds(a.seeds, b.seeds);
   const ta = a.today, tb = b.today;
   // Two copies may have planned the same day differently. Then keep one plan whole (the one further along; on a tie
   // the one with progress behind it), never one plan's words with the other's "cleared" marks.
@@ -184,7 +185,7 @@ function mergeStates(a, b) {
   out.updatedAt = Math.max(a.updatedAt || 0, b.updatedAt || 0);
   return out;
 }
-const syncKey = st => JSON.stringify([st.words, st.sunsets, st.roseDays, st.visited, st.custom, st.today, st.profile || null, !!st.storySeen]);
+const syncKey = st => JSON.stringify([st.words, st.sunsets, st.roseDays, st.visited, st.custom, st.seeds || [], st.today, st.profile || null, !!st.storySeen]);
 async function sbPull() {
   if (!SB.client || !SB.user || SB.busy || !sbSafeToSwap()) return;
   SB.busy = true; SB.state = "syncing";
@@ -244,17 +245,73 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) sbPu
 window.addEventListener("online", () => sbPull());
 
 /* ---------- 單字與記憶狀態 ---------- */
-function ALL() { return BOOK_WORDS.concat(S.custom || []) }
+function ALL() { return BOOK_WORDS.concat(S.custom || [], seedAll().filter(w => w.deck === "seed")) }
 const byIdCache = new Map();
 function byId(id) { if (!byIdCache.has(id)) byIdCache.set(id, ALL().find(w => w.id === id)); return byIdCache.get(id) }
 function ws(id) { return S.words[id] || { s: 0, due: 0, wr: 0, seen: false } }
 function setWs(id, o) { S.words[id] = Object.assign(ws(id), o) }
 function today() { return dayNum() }
 function clampDue(d) { const t = today(), E = examDay(); if (!E || t >= E - 1) return Math.max(d, t + 1); return Math.max(t + 1, Math.min(d, E - 1)) }
-function dueWords() { const t = today(); return ALL().filter(w => { const x = S.words[w.id]; return x && x.seen && x.due <= t }) }
-function seenCount() { return ALL().filter(w => ws(w.id).seen).length }
-function stars() { return ALL().filter(w => ws(w.id).s >= STAR_STAGE).length }
-function status(id) { const x = ws(id); if (!x.seen) return ["new", "還沒遇見"]; if (x.due <= today()) return ["baobab", "猴麵包樹"]; if (x.wr >= 3 && x.s < STAR_STAGE) return ["stubborn", "頑固單字"]; if (x.s >= STAR_STAGE) return ["star", "已點亮"]; return ["taming", "馴養中"] }
+function dueWords() { const t = today(); return ALL().filter(w => { const x = S.words[w.id]; return x && x.seen && !x.g && x.due <= t }) }   // garden words are watered in the garden
+// Words learned in the garden (x.g) belong to the garden: they bloom into flowers instead of stars, do not move the
+// journey, and are reviewed by watering, never in the volcanoes.
+function seenCount() { return ALL().filter(w => ws(w.id).seen && !ws(w.id).g).length }
+function stars() { return ALL().filter(w => !ws(w.id).g && ws(w.id).s >= STAR_STAGE).length }
+function status(id) { const x = ws(id); if (!x.seen) return ["new", "還沒遇見"]; if (x.due <= today()) return x.g ? ["baobab", "口渴"] : ["baobab", "猴麵包樹"]; if (x.wr >= 3 && x.s < STAR_STAGE) return ["stubborn", "頑固單字"]; if (x.s >= STAR_STAGE) return x.g ? ["star", "開花了"] : ["star", "已點亮"]; return ["taming", "馴養中"] }
+
+/* ---------- 種子與花園 ----------
+   Seeds (words the author copied by hand) live in the account (S.seeds), added by pasting a seed code in Settings; the
+   public site never carries anyone's seeds. The whole site is one word list: a seed spelled like a bank word IS that
+   word, and a word belongs to whichever side teaches it first. A word already learned in the volcanoes never becomes a
+   seed; a seed planted first is skipped by the bank. Only seeds that are in no bank get their own id "s-<word>".
+   The garden has 30 plots and takes at most 10 new seeds a day. A due plant is thirsty; watering is reviewing it.
+   At level 4 it blooms, stays a day, then the prince draws it into the field guide and its plot is free again. */
+const SEED_TAG = "B612SEED1:", PLOTS = 30, PLANT_PER_DAY = 10, STAGES = ["小土堆", "冒芽", "長葉", "花苞", "開花", "盛開"];
+function isSeedOnly(id) { return typeof id === "string" && id.startsWith("s-") }
+const BOOK_BY_ID = new Map(BOOK_WORDS.map(w => [w.id, w]));
+let seedMemo = { src: null, n: -1, custom: -1, list: [] };
+function seedAll() {
+  const src = S.seeds || [], nc = (S.custom || []).length;
+  if (seedMemo.src === src && seedMemo.n === src.length && seedMemo.custom === nc) return seedMemo.list;
+  const list = src.map(sd => {
+    const k = sd.w.toLowerCase(), c = CANON.get(k);
+    if (c) return BOOK_BY_ID.get(c);
+    const own = (S.custom || []).find(x => x.w.toLowerCase() === k);
+    return own || { id: "s-" + k, deck: "seed", w: sd.w, pos: sd.pos || "", zh: sd.zh, ex: sd.ex || "", exZh: sd.exZh || "", tip: sd.tip || null, hook: null };
+  });
+  seedMemo = { src, n: src.length, custom: nc, list }; return list;
+}
+// seeds that are still the garden's: not already learned in the volcanoes
+function seedWords() { return seedAll().filter(w => { const x = ws(w.id); return !x.seen || x.g }) }
+function gardenWords() { return ALL().filter(w => ws(w.id).g) }
+function bagIds() { return seedWords().filter(w => !ws(w.id).seen).map(w => w.id) }
+function growingIds() { return gardenWords().filter(w => !ws(w.id).drawn).map(w => w.id) }
+function bookIds() { return gardenWords().filter(w => ws(w.id).drawn).sort((a, b) => ws(a.id).drawn - ws(b.id).drawn || (ws(a.id).plot || 0) - (ws(b.id).plot || 0)).map(w => w.id) }
+function thirstyIds() { const t = today(); return gardenWords().filter(w => ws(w.id).due <= t).map(w => w.id) }
+function plantedToday() { const t = today(); return gardenWords().filter(w => ws(w.id).planted === t).length }
+function canPlant() { return Math.max(0, Math.min(PLANT_PER_DAY - plantedToday(), PLOTS - growingIds().length, bagIds().length)) }
+function freePlot() { const used = new Set(growingIds().map(id => ws(id).plot)); for (let i = 0; ; i++) if (!used.has(i)) return i }
+// flowers that bloomed before today and are waiting to be drawn into the field guide
+function pendingDrawings() { const t = today(); return growingIds().filter(id => { const x = ws(id); return x.bloom && x.bloom < t && x.s >= STAR_STAGE }) }
+// everyone has the sign and the garden; without seeds it waits for the wind (author's choice, 12/2)
+function hasGarden() { return true }
+function gardenEmpty() { return !seedWords().length && !gardenWords().length }
+function mergeSeeds(p, q) { const m = new Map(); [...(p || []), ...(q || [])].forEach(sd => { const k = sd.w.toLowerCase(); if (!m.has(k)) m.set(k, sd) }); return [...m.values()] }
+// A seed code is "B612SEED1:" + base64 of {"v":1,"seeds":[[word, pos, zh, example, example in Chinese, tip], ...]}.
+function parseSeedCode(code) {
+  code = String(code || "").trim();
+  if (!code.startsWith(SEED_TAG)) throw new Error("not a seed code");
+  const o = JSON.parse(decodeURIComponent(escape(atob(code.slice(SEED_TAG.length).replace(/\s+/g, "")))));
+  if (!o || o.v !== 1 || !Array.isArray(o.seeds) || o.seeds.length > 500) throw new Error("bad");
+  const str = (x, max) => typeof x === "string" ? x.trim().slice(0, max) : "";
+  return o.seeds.filter(r => Array.isArray(r)).map(r => ({ w: str(r[0], 40), pos: str(r[1], 12), zh: str(r[2], 60), ex: str(r[3], 300), exZh: str(r[4], 200), tip: str(r[5], 200) || null }))
+    .filter(sd => /^[A-Za-z][A-Za-z '.\-]*$/.test(sd.w) && sd.zh);
+}
+function addSeeds(list) {
+  S.seeds = S.seeds || []; const have = new Set(S.seeds.map(sd => sd.w.toLowerCase())); let added = 0;
+  list.forEach(sd => { const k = sd.w.toLowerCase(); if (have.has(k) || S.seeds.length >= 1000) return; have.add(k); S.seeds.push(Object.assign({ at: today() }, sd)); added++ });
+  byIdCache.clear(); save(); return added;
+}
 /* One unit a day. Each morning the two new-word volcanoes split what is left of the current unit evenly (40 → 20+20,
    33 → 17+16, 44 → 22+22). Missed days are not caught up: you simply go on from the first word not yet started. */
 /* ---------- 單字庫 ----------
@@ -566,7 +623,7 @@ function blip(ok) {
 }
 
 /* ---------- 像素圖 ---------- */
-const PAL = { n: "#7b5134", N: "#9c6c46", h: "#f2c14e", H: "#c9962e", s: "#f6d2b0", e: "#2a2440", g: "#4f9a62", G: "#3a7a4c", y: "#f7dd5a", b: "#3b2f4a", r: "#e0556e", R: "#a83a52", l: "#6cbf7a", L: "#3f8a50", t: "#7a5236", v: "#7a5568", V: "#553a4c", x: "#6d6a7c", X: "#4d4a5c", d: "#2c2236", o: "#ff8a3d", f: "#e8833a", F: "#fff1dc", k: "#2a2440", w: "#ffffff", c: "#c9e6ff", W: "#eceaf8", p: "#8a5cc2", P: "#5e3d8a", u: "#4a74c9", z: "#8f8c9e" };
+const PAL = { n: "#7b5134", N: "#9c6c46", h: "#f2c14e", H: "#c9962e", s: "#f6d2b0", e: "#2a2440", g: "#4f9a62", G: "#3a7a4c", y: "#f7dd5a", b: "#3b2f4a", r: "#e0556e", R: "#a83a52", l: "#6cbf7a", L: "#3f8a50", t: "#7a5236", v: "#7a5568", V: "#553a4c", x: "#6d6a7c", X: "#4d4a5c", d: "#2c2236", o: "#ff8a3d", f: "#e8833a", F: "#fff1dc", k: "#2a2440", w: "#ffffff", c: "#c9e6ff", W: "#eceaf8", p: "#8a5cc2", P: "#5e3d8a", u: "#4a74c9", z: "#8f8c9e", a: "#8fa8c8", A: "#5f7896", i: "#d6e2ef" };
 const SPR = {
   prince: ["...hhhh...", "..hhhhhh..", ".hhhhhhhh.", ".hHhhhhHh.", "..sesses..", "..ssssss..", ".yyyyyyy..", "..gggggyyy", ".gggggggg.", ".gggggggg.", "..gggggg..", "..gg..gg..", "..gg..gg..", "..bb..bb.."],
   prince2: ["...hhhh...", "..hhhhhh..", ".hhhhhhhh.", ".hHhhhhHh.", "..sesses..", "..ssssss..", ".yyyyyyy..", "..gggggyy.", ".ggggggggy", ".gggggggg.", "..gggggg..", "..gg..gg..", "..gg..gg..", "..bb..bb.."],
@@ -578,6 +635,9 @@ const SPR = {
   volHot: ["....dod....", "...vvvvv...", "..vvvvvvV..", ".vvvvvvvVV.", "vvvvvvvvVVV"],
   dead: ["....ddd....", "...xxxxx...", "..xxxxxxX..", ".xxxxxxxXX.", "xxxxxxxxXXX"],
   sprout: ["l.l", "LlL", ".t."],
+  sign: ["tttttt", "tFlFFt", "tFFlFt", "tttttt", "..t...", "..t..."],
+  // the square tin watering can (author's pick, 12/2): boxy body, handle on top, long spout rising from the bottom
+  wcan: [".AAA.....", "A...A...A", "AiaaA..A.", "AiaaA.A..", "AaaaAA...", "AAAAA...."],
   tree: ["..lllll..", ".lllLlll.", "lllLlLlll", ".lL.t.Ll.", "....t....", "...ttt...", "...ttt..."],
   boa: ["..........kkkk..................", ".........kNNNNkk................", "........kNnnnnNNkkk.............", "........knnnnnnnNNNk............", ".......knnnnnnnnnnnNk...........", ".......knnnnnnnnnnnnNk..........", "k.....knnnnnnnnnnnnnnNk........k", "kkkkkkNnnnnnnnnnnnnnnnNkkkkkkkkk", "knnnnnnnnnnnnnnnnnnnnnnnnnnnnnnk", "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"],
   fox: ["f...f......", "ff.ff......", "fffff......", "fkffk......", "FfffF....ff", "Ffff....fff", ".fffffffff.", ".f.f..f.f.."],
@@ -596,7 +656,7 @@ Object.assign(SPR, {
   vainman: ["..kkkkk..", "..kkkkk..", "..rrrrr..", "kkkkkkkkk", "..sssss..", "..seses..", "..sssss..", ".rrrrrrr.", "r.rrrrr.r", "..rrrrr..", "..b...b.."],
   drunkard: ["...zzz...", "..zzzzz..", "..sssss..", "..sesse..", "..sssss..", ".uuuuuuu.", "uuuuuuull", "uuuuuuul.", ".uuuuuu..", ".uu..uu..", ".bb..bb.."],
   businessman: ["..sssss..", ".sssssss.", ".skkskks.", ".sssssss.", "..sssss..", ".XXXrXXX.", "XXXXrXXXX", "XXXXXXXXX", ".XXXXXXX.", ".XX...XX.", ".bb...bb."],
-  lamplighter: ["..uuuu..o", ".uuuuuu.o", "..ssss..k", "..sess..k", "..ssss..k", ".uuuuuu.k", "uuuuuuusk", ".uuuuuu.k", ".uuuuuu.k", ".uu..uu.k", ".bb..bb.k"],
+  lamplighter: ["..uuuu..o", ".uuuuuu.o", "..ssss..k", "..sese..k", "..ssss..k", ".uuuuuu.k", "uuuuuuusk", ".uuuuuu.k", ".uuuuuu.k", ".uu..uu.k", ".bb..bb.k"],
   geographer: ["..zzzzz..", "..sssss..", "..kskks..", "..wwwww..", "..wwwww..", "...www...", ".ttttttt.", "tttFFFttt", "ttttttttt", ".ttttttt.", ".tt...tt."],
   crown: ["h.h.h", "hhhhh", "hrhuh"],
   hat: [".kkk.", ".kkk.", ".rrr.", "kkkkk"],
@@ -628,7 +688,7 @@ function sprCanvas(rows, flip) {
 
 /* The whole little planet is visible; things on it sit at an angle (0 = top, clockwise) and turn with PHI. */
 const W = 112, H = 84, PX = 56, PY = 50, PR = 24;
-const PLACES = { v0: -0.55, v1: -0.95, v2: 2.3, rose: 0.6, baobab: [1.2, -1.5, 2.8, -2.4, 1.85, -3.0] };
+const PLACES = { v0: -0.55, v1: -0.95, v2: 2.3, rose: 0.6, sign: 0.3, baobab: [1.2, -1.5, 2.8, -2.4, 1.85, -3.0] };
 const CRATERS = [[9, 0.3], [16, -0.9], [12, 1.9], [19, 2.6], [7, -2.2], [18, -1.8], [14, 0.9]];
 const walker = { phi: 0, vel: 0, dist: 0, face: 1, dragging: false, talk: 0 };
 function polar(r, a) { return [PX + r * Math.sin(a), PY - r * Math.cos(a)] }
@@ -702,6 +762,8 @@ function drawScene(cv, tick, opt) {
     }
   });
   (opt.gifts || []).forEach(g => onPlanet(ctx, SPR[g], GIFT_AT[g] + phi));
+  // the little wooden sign to the garden, next to the rose (it blinks while plants are thirsty or seeds wait)
+  if (opt.sign) { onPlanet(ctx, SPR.sign, PLACES.sign + phi); if (opt.sign === 2 && tick % 6 < 3) { const [x, y] = polar(PR + 9, PLACES.sign + phi); ctx.fillStyle = "#f2c14e"; ctx.fillRect(Math.round(x), Math.round(y), 1, 1) } }
   if (opt.fox) onPlanet(ctx, SPR.fox, GIFT_AT.fox + phi);
   // ash: a day with no volcano cleared leaves soot on the ground until the first volcano today
   if (opt.ash) { const ra = seeded(5); ctx.fillStyle = "#57525f"; for (let i = 0; i < 40; i++) { const [x, y] = polar(PR - 1 - ra() * 6, ra() * Math.PI * 2 + phi); ctx.fillRect(Math.round(x), Math.round(y), 1 + (i % 2), 1) } }
@@ -723,12 +785,84 @@ function drawScene(cv, tick, opt) {
   ctx.drawImage(c, PX - Math.floor(c.width / 2), top);
   if (opt.water != null && opt.water > 0.35) {
     const p = opt.water;
-    spr(ctx, SPR.can, PX + 4, top + 6);
-    if (p < 0.85) { ctx.fillStyle = "#8fd3ff"; for (let k = 0; k < 4; k++) { const f = ((p - 0.35) * 6 + k / 4) % 1; ctx.fillRect(PX + 10 + Math.round(f * 2), top + 8 + Math.round(f * 9), 1, 2) } }
+    spr(ctx, SPR.wcan, PX + 5, top + 6);
+    if (p < 0.85) { ctx.fillStyle = "#8fd3ff"; for (let k = 0; k < 4; k++) { const f = ((p - 0.35) * 6 + k / 4) % 1; ctx.fillRect(PX + 14 + Math.round(f * 2), top + 8 + Math.round(f * 9), 1, 2) } }
     if (p > 0.7) { const [hx, hy] = polar(PR + 12 + (p - 0.7) * 30, ra); ctx.fillStyle = "#ff7a9a"; ctx.fillRect(Math.round(hx) - 1, Math.round(hy), 1, 1); ctx.fillRect(Math.round(hx) + 1, Math.round(hy), 1, 1); ctx.fillRect(Math.round(hx) - 1, Math.round(hy) + 1, 3, 1); ctx.fillRect(Math.round(hx), Math.round(hy) + 2, 1, 1) }
   }
 }
 function drawIcon(cv, rows, scale) { const ctx = cv.getContext("2d"); ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, cv.width, cv.height); spr(ctx, rows, Math.floor((cv.width - rows[0].length * scale) / 2), Math.floor((cv.height - rows.length * scale) / 2), scale) }
+/* ---------- 植物 ----------
+   Every seed grows its own plant through six stages (soil mound, sprout, leaves, bud, flower, full bloom). The flower's
+   shape follows the part of speech (noun round, verb star, adjective bell, adverb daisy); its colour, petal count and
+   leaf side come from the word itself, so it never changes. Drawn on a 16 × 24 grid. */
+const PETALS = ["#ff8fab", "#f2c14e", "#ff7a5c", "#8fd3ff", "#fff4e0", "#ffb3c0", "#f7dd5a", "#7fd0c8", "#ffa94d", "#e0556e", "#c9e6ff", "#ffd1a8"];
+function flowerLook(w) {
+  const r = seeded(hashId(w.w.toLowerCase())), c = PETALS[Math.floor(r() * PETALS.length)], p = (w.pos || "").trim();
+  return { k: /^v/.test(p) ? "star" : /^adj/.test(p) ? "bell" : /^adv/.test(p) ? "daisy" : "round", c, hi: shadeHex(c, 1.2), lo: shadeHex(c, 0.66), n: 5 + Math.floor(r() * 3), mid: r() < 0.5 ? "#f2c14e" : "#a8734a", leaf: r() < 0.5 ? -1 : 1, t: r() * 6.28 };
+}
+// o: { soil, droop (answered wrong), dry (thirsty soil), glow (a bud about to open) }
+function paintPlant(g, ox, oy, w, st, o = {}) {
+  const P = (x, y, c) => { g.fillStyle = c; g.fillRect(ox + x, oy + y, 1, 1) }, f = flowerLook(w), L = "#6cbf7a", D = "#3f8a50";
+  const S1 = o.dry ? "#b8905f" : "#7a5236", S2 = o.dry ? "#d3ad74" : "#9c6c46";
+  if (o.soil !== false) { [[5, 23], [6, 22], [7, 22], [8, 22], [9, 22], [10, 22], [11, 23]].forEach(([x, y]) => P(x, y, S2)); for (let x = 4; x < 13; x++) P(x, 23, S1) }
+  if (st <= 0) { P(8, 21, S2); P(7, 21, S1); P(9, 21, S1); P(8, 20, "#c9a06e"); return }
+  const top = st === 1 ? 19 : st === 2 ? 14 : 11, lean = o.droop ? 1 : 0;
+  for (let y = top; y < 22; y++) P(8 + (o.droop && y < top + 3 ? 1 : 0), y, y % 3 ? L : D);
+  if (st === 1) { P(7, 18 + lean, L); P(6, 17 + lean, L); P(9, 18 + lean, L); P(10, 17 + lean, D); return }
+  [[1, 18], [2, 17], [3, 17], [1, 19]].forEach(([a, b]) => P(8 + f.leaf * a, b + lean, b === 17 ? D : L));
+  if (st === 2) { [[1, 15], [2, 14], [1, 16]].forEach(([a, b]) => P(8 - f.leaf * a, b + lean, L)); P(8, 13, L); return }
+  [[1, 15], [2, 14]].forEach(([a, b]) => P(8 - f.leaf * a, b, D));
+  if (st === 3) {
+    const bx = 8 + lean;
+    if (o.glow) [[bx - 2, 8], [bx + 2, 8], [bx, 5], [bx - 2, 10], [bx + 2, 10]].forEach(([x, y]) => P(x, y, "#fff6a8"));
+    P(bx, 8, f.c); P(bx, 9, f.c); P(bx - 1, 9, f.lo); P(bx + 1, 9, f.hi); P(bx, 10, L); P(bx - 1, 10, D); P(bx + 1, 10, D); P(bx, 7, f.hi); return;
+  }
+  const cx = 8 + lean, cy = 6 + lean;
+  if (f.k === "round") {
+    for (let i = 0; i < f.n; i++) { const a = f.t + i * 6.283 / f.n, x = cx + Math.round(Math.cos(a) * 3.6), y = cy + Math.round(Math.sin(a) * 3.6); [[0, 0, f.c], [1, 0, f.c], [-1, 0, f.lo], [0, 1, f.lo], [0, -1, f.hi], [1, -1, f.hi], [1, 1, f.c], [-1, -1, f.c]].forEach(([dx, dy, c]) => P(x + dx, y + dy, c)) }
+    [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]].forEach(([dx, dy]) => P(cx + dx, cy + dy, f.mid)); P(cx, cy, "#fff2c4");
+  } else if (f.k === "star") {
+    for (let i = 0; i < f.n; i++) { const a = f.t + i * 6.283 / f.n; for (let d = 1; d <= 5; d++) { const x = cx + Math.round(Math.cos(a) * d), y = cy + Math.round(Math.sin(a) * d); P(x, y, d === 5 ? f.lo : d < 3 ? f.hi : f.c); if (d === 3) P(x + Math.round(Math.cos(a + 1.57)), y + Math.round(Math.sin(a + 1.57)), f.c) } }
+    P(cx, cy, f.mid); P(cx + 1, cy, f.mid);
+  } else if (f.k === "daisy") {
+    for (let i = 0; i < f.n * 2; i++) { const a = f.t + i * 3.1416 / f.n; for (let d = 2; d <= 5; d++) P(cx + Math.round(Math.cos(a) * d), cy + Math.round(Math.sin(a) * d), d === 5 ? f.lo : f.c) }
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) P(cx + dx, cy + dy, (dx + dy) % 2 ? f.mid : shadeHex(f.mid, 0.8));
+  } else {
+    for (let y = 3; y < 11; y++) P(8, y, L); P(9, 2, L); P(10, 2, L);
+    ["..hhhh..", ".hcccch.", "hcccccch", "hccccccl", "cccccccl", "cccccccl", "ccllccll", "l.c.l.c."].forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== ".") P(4 + i + lean, 3 + j, ch === "h" ? f.hi : ch === "l" ? f.lo : f.c) })); P(8 + lean, 11, f.mid);
+  }
+  if (st >= 5) [[1, 1], [15, 3], [2, 10], [14, 9]].forEach(([x, y], i) => P(x, y, i % 2 ? "#fff6a8" : "#ffe9a8"));
+}
+// the garden-sized plant: 10 × 15, drawn for that size (not shrunk), so it stays shorter than the prince
+function paintPlantMid(g, ox, oy, w, st, o = {}) {
+  const P = (x, y, c) => { g.fillStyle = c; g.fillRect(ox + x, oy + y, 1, 1) }, f = flowerLook(w), L = "#6cbf7a", D = "#3f8a50";
+  const S1 = o.dry ? "#c49c66" : "#6b4a2e", S2 = o.dry ? "#d9b783" : "#8a6040";
+  [3, 4, 5, 6].forEach(x => P(x, 13, S2)); for (let x = 2; x < 8; x++) P(x, 14, S1);
+  if (st <= 0) { P(4, 12, S2); P(5, 12, S2); P(4, 11, "#c9a06e"); return }
+  const lean = o.droop ? 1 : 0, top = st === 1 ? 11 : st === 2 ? 8 : 6;
+  for (let y = top; y < 13; y++) P(5 + (o.droop && y < top + 2 ? 1 : 0), y, y % 3 ? L : D);
+  if (st === 1) { P(4, 10 + lean, L); P(6, 10 + lean, D); return }
+  P(5 + f.leaf, 10 + lean, L); P(5 + f.leaf * 2, 9 + lean, L); P(5 - f.leaf, 11, D);
+  if (st === 2) { P(5 - f.leaf, 8 + lean, L); return }
+  P(5 - f.leaf, 8, L);
+  if (st === 3) {
+    const bx = 5 + lean;
+    if (o.glow) [[bx - 2, 4], [bx + 2, 4], [bx, 2], [bx - 2, 6], [bx + 2, 6]].forEach(([x, y]) => P(x, y, "#fff6a8"));
+    P(bx, 4, f.hi); P(bx, 5, f.c); P(bx - 1, 5, f.lo); P(bx + 1, 5, f.c); return;
+  }
+  const cx = 5 + lean, cy = 3;
+  if (f.k === "round") { [[0, -2], [-2, 0], [2, 0], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([dx, dy], i) => P(cx + dx, cy + dy, dy < 0 ? f.hi : dy > 0 ? f.lo : f.c)); P(cx - 1, cy, f.c); P(cx + 1, cy, f.c); P(cx, cy - 1, f.c); P(cx, cy + 1, f.c); P(cx, cy, f.mid) }
+  else if (f.k === "star") { for (let i = 0; i < f.n; i++) { const a = f.t + i * 6.283 / f.n; for (let d = 1; d <= 2; d++) P(cx + Math.round(Math.cos(a) * d), cy + Math.round(Math.sin(a) * d), d === 2 ? f.lo : f.c) } P(cx, cy, f.mid) }
+  else if (f.k === "daisy") { for (let i = 0; i < 8; i++) { const a = i * 0.785; P(cx + Math.round(Math.cos(a) * 2), cy + Math.round(Math.sin(a) * 2), f.c) } P(cx, cy, f.mid); P(cx + 1, cy, f.mid); P(cx, cy + 1, shadeHex(f.mid, 0.8)) }
+  else { P(5, 5, L); P(6, 1, L); [".hh.", "hcch", "ccl.", "c.c."].forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== ".") P(3 + i + lean, 2 + j, ch === "h" ? f.hi : ch === "l" ? f.lo : f.c) })); P(4 + lean, 5, f.mid) }
+  if (st >= 5) [[0, 1], [9, 2], [1, 6], [9, 7]].forEach(([x, y], i) => P(x, y, i % 2 ? "#fff6a8" : "#ffe9a8"));
+}
+const plantCache = new Map();
+function plantCanvas(w, st, o = {}, mid) {
+  const key = [w.id, st, !!o.droop, !!o.dry, !!o.glow, o.soil !== false, !!mid].join("|");
+  if (!plantCache.has(key)) { const c = document.createElement("canvas"); c.width = mid ? 10 : 16; c.height = mid ? 15 : 24; (mid ? paintPlantMid : paintPlant)(c.getContext("2d"), 0, 0, w, st, o); plantCache.set(key, c) }
+  return plantCache.get(key);
+}
 function drawJourney(cv, frac, tick) {
   const ctx = cv.getContext("2d"), w = 128, h = 24; ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = "#0f1430"; ctx.fillRect(0, 0, w, h);
@@ -830,6 +964,8 @@ function bindWalk(cv, bubble) {
         const w = byId(GALAXY.ids[Math.floor(Math.random() * GALAXY.ids.length)]);
         if (w) { bubble.textContent = `🌌 銀河裡有 ${GALAXY.ids.length} 顆星，這顆是 ${w.w}　${w.zh}`; bubble.hidden = false; speak(w.w); clearTimeout(princeTalk.t); princeTalk.t = setTimeout(() => bubble.hidden = true, 3200); return }
       }
+      // the wooden sign next to the rose leads into the garden
+      if (view === "home" && hasGarden()) { const [gx, gy] = polar(PR + 4, PLACES.sign + walker.phi); if (Math.hypot(tx - gx, ty - gy) < 7 && Math.cos(PLACES.sign + walker.phi) > -0.2) { go("garden"); return } }
       // once she has warmed up to you (7 waterings), tapping near the rose lets her speak
       const [rx, ry] = polar(PR, PLACES.rose + walker.phi);
       const near = Math.hypot((lastTap.x - r.left) / r.width * W - rx, (lastTap.y - r.top) / r.height * H - ry) < 14;
@@ -851,7 +987,7 @@ function render() {
   cancelAnimationFrame(anim); anim = null; anims.spin = 0;
   ensureToday();
   setTimeout(musicSync, 0);
-  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly, title: renderTitle, about: renderAbout, banks: renderBanks, sky: renderSky, welcome: renderWelcome, auth: renderAuth, reset: renderReset, setup: renderSetup, story: renderStory })[view]();
+  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly, title: renderTitle, about: renderAbout, banks: renderBanks, sky: renderSky, garden: renderGarden, book: renderBook, welcome: renderWelcome, auth: renderAuth, reset: renderReset, setup: renderSetup, story: renderStory })[view]();
 }
 function skyStage() { return S.today.done.filter(Boolean).length }
 const anims = { water: null, dome: null, spin: 0 };   // spin: the title screen turns the planet by itself
@@ -864,13 +1000,13 @@ const BRIGHT_STARS = 30, GALAXY = { ids: [] };
 function galaxyY(x) { return 8 + x * 0.58 }
 function hashId(id) { let h = 2166136261; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 233280) || 1 }
 // newest first: words lit or reviewed most recently are the big stars, the rest go to the Milky Way
-function starIds() { return ALL().filter(w => ws(w.id).s >= STAR_STAGE).sort((a, b) => (ws(b.id).t || 0) - (ws(a.id).t || 0)).map(w => w.id) }
+function starIds() { return ALL().filter(w => !ws(w.id).g && ws(w.id).s >= STAR_STAGE).sort((a, b) => (ws(b.id).t || 0) - (ws(a.id).t || 0)).map(w => w.id) }
 function sceneOpts(sky) {
   const t = today();
   const gifts = STOPS.filter(st => st.gift && S.visited.includes(st.id)).map(st => st.gift);
   const p = anims.water ? Math.min(1, (performance.now() - anims.water.t0) / 3200) : null;
   const d = anims.dome ? Math.max(0, 1 - (performance.now() - anims.dome.t0) / 1800) : (sky === 3 ? 0 : null);
-  return { sky, jump, gifts, fox: metFox(), ash: ashToday(), love: S.roseDays.length, water: p, dome: d, stars: stars(), starIds: starIds(), done: S.today.done, streak: streak(), baobabs: dueWords().map(w => t - ws(w.id).due).sort((a, b) => b - a) };
+  return { sky, jump, gifts, fox: metFox(), ash: ashToday(), love: S.roseDays.length, water: p, dome: d, stars: stars(), starIds: starIds(), sign: hasGarden() ? (thirstyIds().length || canPlant() || pendingDrawings().length ? 2 : 1) : 0, done: S.today.done, streak: streak(), baobabs: dueWords().map(w => t - ws(w.id).due).sort((a, b) => b - a) };
 }
 function startAnim(cv, sunset, journey) {
   let last = 0; const total = ALL().length || 1;
@@ -899,15 +1035,16 @@ function isStandalone() { return window.navigator.standalone === true || matchMe
 function v3List() {
   const due = dueWords().sort((a, b) => ws(b.id).wr - ws(a.id).wr || ws(a.id).due - ws(b.id).due).slice(0, 30).map(w => ({ id: w.id, mode: "srs" }));
   if (due.length < 10) {
-    const learned = [...S.today.v1, ...S.today.v2].filter(id => ws(id).seen && !due.some(d => d.id === id));
-    const extra = learned.length ? learned : ALL().filter(w => ws(w.id).seen && ws(w.id).s < STAR_STAGE && !due.some(d => d.id === w.id)).map(w => w.id);
+    const learned = [...S.today.v1, ...S.today.v2].filter(id => ws(id).seen && !ws(id).g && !due.some(d => d.id === id));
+    const extra = learned.length ? learned : ALL().filter(w => ws(w.id).seen && !ws(w.id).g && ws(w.id).s < STAR_STAGE && !due.some(d => d.id === w.id)).map(w => w.id);
     shuffle(extra).slice(0, Math.max(0, 15 - due.length)).forEach(id => due.push({ id, mode: "practice" }));
   }
   return due;
 }
 
 function renderHome() {
-  const T = S.today, due = dueWords().length, st = streak(), nStars = stars(), total = ALL().length, anySeen = seenCount() > 0;
+  const T = S.today, due = dueWords().length, st = streak(), nStars = stars(), total = ALL().length, anySeen = ALL().some(w => ws(w.id).seen);
+  const garden = hasGarden(), thirsty = garden ? thirstyIds().length : 0;
   const allDone = T.done.every(Boolean);
   const vols = [
     { t: "活火山 · 第一座", s: T.v1.length ? `${volLabel(T.v1)} · 新單字 ${T.v1.length} 個` : "這個單元學完了，改成隨機複習", lock: false },
@@ -960,6 +1097,10 @@ function renderHome() {
       <canvas width="24" height="14" style="width:48px;height:28px" data-icon="3"></canvas>
       <span><span class="t">拔猴麵包樹</span><br><span class="s">還有 ${due} 棵，每次拔 15 棵</span></span>
       <span class="tag clean">加碼</span></button>` : ""}
+    ${garden ? `<button class="btn vol seed" id="gardenBtn">
+      <canvas width="24" height="14" style="width:48px;height:28px" data-icon="5"></canvas>
+      <span><span class="t">花園</span><br><span class="s">${gardenEmpty() ? "風還沒有把種子吹來" : thirsty ? `${thirsty} 株口渴了，去澆水吧` : canPlant() ? `種子袋還有 ${bagIds().length} 顆，今天可以種 ${canPlant()} 顆` : `${growingIds().length} 株在慢慢長大`}</span></span>
+      <span class="tag ${thirsty || canPlant() ? "smoke" : gardenEmpty() ? "lock" : "clean"}">${gardenEmpty() ? "等風來" : thirsty ? "口渴" : canPlant() ? "可播種" : "照顧好了"}</span></button>` : ""}
   </div>
   ${bankProgress(bankId()).done ? `<button class="btn gold center" id="nextBank">${bankIcon(bankId())} ${bankById(bankId()).star}完整亮起了！要不要選下一個單字庫？</button>` : ""}
   <p class="note">每座火山每天只能清一次，午夜會重新冒煙；沒清的機會不會留到明天。</p>
@@ -995,8 +1136,9 @@ function renderHome() {
     } };
     babble(5);
   };
-  app.querySelectorAll("[data-icon]").forEach(c => { const i = +c.dataset.icon; drawIcon(c, i === 3 ? SPR.tree : i === 2 ? SPR.dead : SPR.volHot, 2) });
+  app.querySelectorAll("[data-icon]").forEach(c => { const i = +c.dataset.icon; drawIcon(c, i === 5 ? SPR.sign : i === 3 ? SPR.tree : i === 2 ? SPR.dead : SPR.volHot, 2) });
   app.querySelectorAll("[data-vol]").forEach(b => b.onclick = () => startSession(+b.dataset.vol));
+  const gb = document.getElementById("gardenBtn"); if (gb) gb.onclick = () => go("garden");
   app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
   const bk = document.getElementById("bkCopy"); if (bk) bk.onclick = () => copyBackup(() => renderHome());
   const bu = document.getElementById("bkUp"); if (bu) bu.onclick = () => { authMode = "up"; go("auth") };
@@ -1011,26 +1153,31 @@ function deckTitle(id) { const d = DECKS.find(d => d.id === id); return d ? d.ti
 function bonusIds() { return [] }   // the 加碼 volcano was retired on 2026-12-01
 function startSession(kind) {
   const T = S.today;
-  SES = { kind, first: {}, retries: {}, right: 0, wrong: 0, newStars: 0, combo: 0, best: 0, mode: {}, q: [], cur: null, answered: false };
-  if (kind < 2 || kind === 4) {
-    const ids = kind === 0 ? T.v1 : kind === 1 ? T.v2 : bonusIds();
+  SES = { kind, first: {}, retries: {}, right: 0, wrong: 0, newStars: 0, newFlowers: 0, combo: 0, best: 0, mode: {}, q: [], cur: null, answered: false, order: [], before: {} };
+  // garden: 5 plant new seeds (at most 10 a day, only into free plots) · 6 water the thirsty plants · 7 talk to the seeds (practice)
+  if (kind < 2 || kind === 4 || kind === 5) {
+    const ids = (kind === 0 ? T.v1 : kind === 1 ? T.v2 : kind === 5 ? bagIds().slice(0, canPlant()) : bonusIds()).filter(id => kind === 5 || !ws(id).g);
     if (ids.length) {
-      ids.forEach(id => SES.mode[id] = "new");
+      ids.forEach(id => { SES.mode[id] = "new"; const x = ws(id); SES.before[id] = { s: x.s, seen: !!x.seen, drawn: x.drawn || 0, lw: !!x.lw } });
       SES.chunks = []; for (let i = 0; i < ids.length; i += 5) SES.chunks.push(ids.slice(i, i + 5));
       SES.ci = 0; SES.li = 0; SES.total = ids.length;
       view = "learn"; render(); return;
     }
-    const pool = shuffle(ALL().filter(w => ws(w.id).seen).map(w => w.id)).slice(0, 15);
+    if (kind === 5) { finishSession(); return }
+    const pool = shuffle(ALL().filter(w => ws(w.id).seen && !ws(w.id).g).map(w => w.id)).slice(0, 15);
     pool.forEach(id => SES.mode[id] = ws(id).due <= today() ? "srs" : "practice");
     SES.q = pool; SES.total = pool.length;
   } else {
-    const list = kind === 2 ? v3List() : dueWords().sort((a, b) => ws(a.id).due - ws(b.id).due).slice(0, 15).map(w => ({ id: w.id, mode: "srs" }));
+    const list = kind === 6 ? thirstyIds().map(id => ({ id, mode: "srs" })) : kind === 7 ? shuffle(gardenWords().map(w => w.id)).slice(0, 15).map(id => ({ id, mode: "practice" })) : kind === 2 ? v3List() : dueWords().sort((a, b) => ws(a.id).due - ws(b.id).due).slice(0, 15).map(w => ({ id: w.id, mode: "srs" }));
     list.forEach(x => SES.mode[x.id] = x.mode);
     SES.q = shuffle(list.map(x => x.id)); SES.total = SES.q.length;
   }
+  Object.keys(SES.mode).forEach(id => { const x = ws(id); SES.before[id] = { s: x.s, seen: !!x.seen, drawn: x.drawn || 0, lw: !!x.lw } });
   if (!SES.q.length) { finishSession(); return }
   nextQ();
 }
+// leaving a garden session goes back to the garden; leaving a volcano goes back to B612
+function quitSession() { const back = SES && SES.kind >= 5 ? "garden" : "home"; SES = null; go(back) }
 function topBar(done, total, label) {
   const prog = Math.round(done / Math.max(1, total) * 100);
   return `<div class="qtop">
@@ -1052,11 +1199,11 @@ function renderLearn() {
     ${exHtml(w)}
     ${w.tip ? `<div class="tip"><span class="lab">記憶小技巧</span>${esc(w.tip)}</div>` : ""}
   </article>
-  <button class="btn gold center" id="next">${SES.li < chunk.length - 1 ? "認識了，下一個" : "認識了，開始清火山"}</button>`;
+  <button class="btn gold center" id="next">${SES.li < chunk.length - 1 ? "認識了，下一個" : SES.kind === 5 ? "認識了，種下去" : "認識了，開始清火山"}</button>`;
   document.getElementById("say").onclick = () => speak(w.w);
   document.getElementById("w").onclick = () => speak(w.w);
   bindEx(app);
-  document.getElementById("quit").onclick = () => go("home");
+  document.getElementById("quit").onclick = quitSession;
   document.getElementById("next").onclick = () => {
     if (SES.li < chunk.length - 1) { SES.li++; renderLearn() }
     else { SES.q = shuffle(chunk); nextQ() }
@@ -1122,7 +1269,7 @@ function renderQuiz() {
     ${q.opts.map((o, i) => `<button class="btn ${enOpts ? "en" : ""}" data-i="${i}" ${enOpts ? 'lang="en"' : ""}>${esc(enOpts ? o.w : o.zh)}</button>`).join("")}
   </div>
   <div id="reveal"></div>`;
-  document.getElementById("quit").onclick = () => go("home");
+  document.getElementById("quit").onclick = quitSession;
   const say = document.getElementById("say"); if (say) say.onclick = () => speak(w.w);
   const wb = document.getElementById("w"); if (wb) wb.onclick = () => speak(w.w);
   app.querySelectorAll("[data-i]").forEach(b => b.onclick = () => answer(+b.dataset.i));
@@ -1130,10 +1277,21 @@ function renderQuiz() {
 }
 function applySRS(id, ok, soft) {
   const mode = SES.mode[id], x = ws(id), t = today();
-  if (mode === "new") { setWs(id, { t: Date.now(), seen: true, s: ok ? 1 : 0, due: clampDue(t + 1), wr: x.wr + (ok ? 0 : 1) }); return }
-  if (mode === "practice") { if (!ok) setWs(id, { t: Date.now(), wr: x.wr + 1, due: Math.min(x.due, clampDue(t + 1)) }); return }
-  if (ok) { const ns = Math.min(x.s + 1, 5); if (ns >= STAR_STAGE && x.s < STAR_STAGE) SES.newStars++; setWs(id, { t: Date.now(), s: ns, due: clampDue(t + INTERVALS[ns]) }) }
-  else setWs(id, { t: Date.now(), s: soft ? Math.max(0, x.s - 1) : 0, due: clampDue(t + 1), wr: x.wr + 1 });   // usage questions only step back one level
+  if (SES.order) SES.order.push(id);
+  // planting a seed puts it in the garden for good: it gets a plot and is watered there from now on
+  if (mode === "new") { setWs(id, Object.assign({ t: Date.now(), seen: true, s: ok ? 1 : 0, due: clampDue(t + 1), wr: x.wr + (ok ? 0 : 1), lw: !ok }, SES.kind === 5 ? { g: true, planted: t, plot: freePlot() } : {})); return }
+  if (mode === "practice") { if (!ok) setWs(id, { t: Date.now(), wr: x.wr + 1, due: Math.min(x.due, clampDue(t + 1)), lw: x.g ? true : x.lw }); return }
+  if (ok) {
+    const ns = Math.min(x.s + 1, 5), lit = ns >= STAR_STAGE && x.s < STAR_STAGE;
+    if (lit && !x.g) SES.newStars++;
+    if (lit && x.g) SES.newFlowers++;
+    setWs(id, Object.assign({ t: Date.now(), s: ns, due: clampDue(t + INTERVALS[ns]), lw: false }, lit && x.g ? { bloom: t } : {}));
+  }
+  else {
+    const ns = soft ? Math.max(0, x.s - 1) : 0;   // usage questions only step back one level
+    const back = x.g && ns < STAR_STAGE ? (x.drawn ? { drawn: 0, bloom: 0, wilts: (x.wilts || []).concat(t), plot: freePlot() } : { bloom: 0 }) : {};   // a flower in the guide that is forgotten wilts and goes back to the garden
+    setWs(id, Object.assign({ t: Date.now(), s: ns, due: clampDue(t + 1), wr: x.wr + 1, lw: true }, back));
+  }
 }
 function answer(i) {
   if (SES.answered) return; SES.answered = true;
@@ -1180,16 +1338,20 @@ const imgCache = {};
 function sprSrc(name) { if (!imgCache[name]) imgCache[name] = sprCanvas(SPR[name]).toDataURL(); return imgCache[name] }
 function hookHtml(w, coach) { const h = w.hook; return `<div class="hook">${coach ? (metFox() ? `<div class="coach"><img src="${sprSrc("fox")}" alt="" width="33" height="24"><span>狐狸：「這個字好像很難馴養。我陪你，用這句來記。」</span></div>` : `<div class="coach"><img src="${sprSrc("prince")}" alt="" width="20" height="28"><span>小王子：「這個字好難記⋯⋯我陪你，用這句來記住它。」</span></div>`) : ""}<span class="lab">記憶句 · 頑固單字解鎖</span>${h.q ? `<p class="ex" lang="en">“${esc(h.q)}”</p><span class="note" lang="en">— ${esc(h.src)}${h.zh ? `（${esc(h.zh)}）` : ""}</span>` : `<span class="src" lang="en">${esc(h.src)}</span>${h.zh ? `<span class="note">${esc(h.zh)}</span>` : ""}`}<span>${esc(h.note)}</span></div>` }
 function finishSession() {
-  const T = S.today, t = today();
+  const T = S.today, t = today(), seedRun = SES.kind >= 5;
+  if (seedRun) {   // garden sessions go straight back to the garden, where the prince waters what you answered
+    GFX = { kind: SES.kind, order: [...new Set(SES.order)], before: SES.before, right: SES.right, wrong: SES.wrong, flowers: SES.newFlowers };
+    save(); SES = null; go("garden"); return;
+  }
   if (SES.kind < 3) T.done[SES.kind] = true;
   if (SES.kind === 4) T.v2 = T.v2.concat(Object.keys(SES.mode));
-  const firstSunset = !S.sunsets.includes(t);
+  const firstSunset = !seedRun && !S.sunsets.includes(t);   // seeds are extra: they never count as a sunset
   if (firstSunset) S.sunsets.push(t);
   T.stars = (T.stars || 0) + SES.newStars;
   const stage = skyStage(), nightNow = stage === 3 && !T.domed;
   if (nightNow) T.domed = true;   // the glass globe goes on once, the moment the last volcano is cleared
   save();
-  lastResult = { kind: SES.kind, right: SES.right, wrong: SES.wrong, newStars: SES.newStars, best: SES.best, firstSunset, n: S.sunsets.length, stage, dayStars: T.stars, nightNow };
+  lastResult = { kind: SES.kind, right: SES.right, wrong: SES.wrong, newStars: SES.newStars, newFlowers: SES.newFlowers, best: SES.best, firstSunset, n: S.sunsets.length, stage, dayStars: T.stars, nightNow };
   SES = null; go("result");
 }
 function renderResult() {
@@ -1361,6 +1523,251 @@ function renderCards() {
   app.querySelectorAll("[data-w]").forEach(el => { const f = () => { const id = el.dataset.w; openWord = openWord === id ? null : id; speak(byId(id).w); renderCards() }; el.onclick = f; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f() } } });
 }
 
+/* ---------- 花園 ----------
+   A close-up of the corner of B612 next to the rose: the same soil and curve, 30 plots in three rows. Thirsty plants
+   have dry soil and a drop above them; watering is reviewing them. After a garden session the prince walks along the
+   rows and waters (or plants) each word you answered, in order. Flowers that bloomed before today are then drawn,
+   one by one, into the field guide; a small "快速跳過" files them all at once. */
+let GFX = null, gardenSel = null;
+const GW = 120, GH = 96, GCY = 430, GR = 380;
+function groundY(x) { return Math.round(GCY - Math.sqrt(GR * GR - (x - GW / 2) ** 2)) }
+function plotXY(p) { const row = Math.floor(p / 10) % 3, col = p % 10, x = 16 + col * 10 + [3, 6, 0][row] + (p >= PLOTS ? 4 : 0); return { x, y: groundY(x + 5) + 6 + row * 12, row } }
+function mdLabel(day) { const d = new Date(day * 864e5); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}` }
+function plantLook(id, shown) {
+  const x = ws(id), t = today(), st = shown ? shown.s : x.s;
+  return { st: shown && !shown.seen ? -1 : st, o: { droop: shown ? shown.lw : !!x.lw, dry: shown ? !!shown.dry : x.due <= t, glow: st === 3 && x.due <= t + 1 } };
+}
+function renderGarden() {
+  const thirsty = thirstyIds().length, grow = growingIds(), bag = bagIds().length, can = canPlant(), book = bookIds().length;
+  const empty = gardenEmpty();
+  const why = empty ? "種子袋是空的：風還沒有把種子吹來" : !bag ? "種子袋空了，到設定貼上新的種子碼" : grow.length >= PLOTS ? "花園 30 格都種滿了，等花開收進圖鑑" : plantedToday() >= PLANT_PER_DAY ? `今天已經種了 ${PLANT_PER_DAY} 顆，明天再種` : "";
+  app.innerHTML = `
+  <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到 B612">✕</button><h2 style="font-size:18px">花園 <span class="note">玫瑰旁邊的一角</span></h2></div>
+  <div class="stage"><canvas class="scene garden" id="gcv" width="${GW}" height="${GH}" role="img" aria-label="花園：${grow.length} 株植物，${thirsty} 株口渴。點一株植物看它是哪個字"></canvas>
+    <div class="sketch" id="sketch" hidden></div></div>
+  <p class="line" id="gmsg"></p>
+  <button class="btn gold center" id="gDraw" hidden></button>
+  <button class="linkbtn center" id="gskip" hidden>跳過</button>
+  <div class="card gcard" id="gcard"><p class="note">${empty ? "風還沒有把種子吹來。等風把種子吹到 B612，這裡就會長出屬於你的花。" : "點一株植物，看它是哪個字。"}</p></div>
+  <div class="chips">
+    <span class="chip"><i style="background:#8fd3ff"></i>口渴<b>${thirsty}</b></span>
+    <span class="chip"><i style="background:var(--leaf)"></i>在長大<b>${grow.length} / ${PLOTS}</b></span>
+    <span class="chip"><i style="background:#c9a06e"></i>種子袋<b>${bag}</b></span>
+    <span class="chip"><i style="background:#ff8fab"></i>圖鑑裡的花<b>${book}</b></span>
+  </div>
+  <div class="list">
+    <button class="btn vol" id="gWater" ${thirsty ? "" : "disabled"}><canvas width="24" height="14" style="width:48px;height:28px" data-gicon="can"></canvas><span><span class="t">澆水</span><br><span class="s">${thirsty ? `${thirsty} 株口渴了：複習到期的種子` : grow.length ? "今天都澆過了" : "花園裡還沒有植物"}</span></span><span class="tag ${thirsty ? "smoke" : grow.length ? "clean" : "lock"}">${thirsty ? "口渴" : grow.length ? "澆好了" : "等一下"}</span></button>
+    <button class="btn vol" id="gPlant" ${can ? "" : "disabled"}><canvas width="24" height="14" style="width:48px;height:28px" data-gicon="seed"></canvas><span><span class="t">播種</span><br><span class="s">${can ? `從種子袋種下 ${can} 顆：認識新的種子` : esc(why)}</span></span><span class="tag ${can ? "smoke" : "lock"}">${can ? "可播種" : "等一下"}</span></button>
+    ${gardenWords().length ? `<button class="btn vol" id="gTalk"><canvas width="24" height="14" style="width:48px;height:28px" data-gicon="talk"></canvas><span><span class="t">陪種子說說話</span><br><span class="s">隨時練習；答對不加快開花，答錯明天會口渴</span></span><span class="tag clean">練習</span></button>` : ""}
+  </div>
+  <button class="btn gold center" id="gBook">植物圖鑑（${book} 朵）</button>`;
+  const $ = id => document.getElementById(id), cv = $("gcv"), ctx = cv.getContext("2d"); ctx.imageSmoothingEnabled = false;
+  $("back").onclick = () => { GFX = null; go("home") };
+  $("gWater").onclick = () => startSession(6); $("gPlant").onclick = () => startSession(5); $("gBook").onclick = () => go("book");
+  const tk = $("gTalk"); if (tk) tk.onclick = () => startSession(7);
+  app.querySelectorAll("[data-gicon]").forEach(c => drawIcon(c, SPR[{ can: "wcan", seed: "sign", talk: "prince" }[c.dataset.gicon]], c.dataset.gicon === "talk" ? 1 : 2));
+  // the watering walk after a garden session
+  let walk = null;
+  if (GFX) {
+    const ids = GFX.kind === 7 ? [] : GFX.order.filter(id => ws(id).g && !ws(id).drawn);
+    if (ids.length) walk = { ids, i: 0, t0: performance.now(), shown: Object.fromEntries(ids.map(id => [id, Object.assign({}, GFX.before[id], { dry: GFX.kind === 6 })])) };
+    const r = GFX;
+    $("gmsg").textContent = r.kind === 5 ? `種下了 ${r.right + r.wrong} 顆種子` : r.kind === 6 ? `澆好水了：${r.right} 株長大${r.wrong ? `，${r.wrong} 株垂著頭，明天再澆` : ""}${r.flowers ? `，開了 ${r.flowers} 朵花！` : ""}` : `陪種子說了 ${r.right + r.wrong} 句話${r.wrong ? `，${r.wrong} 株明天會口渴` : ""}`;
+    GFX = null;
+  }
+  /* Drawing flowers into the field guide, one at a time: a button says flowers have bloomed; the prince walks to the
+     first flower, takes out paper and crayons, then the paper fills the screen and the flower appears on it pixel by
+     pixel, stem first. "跳過" files the rest at once. At the end a button leads to the field guide. */
+  let draw = null, drawn = 0;
+  const offerDrawing = () => {
+    const n = pendingDrawings().length, b = $("gDraw");
+    if (!n) { b.hidden = true; return }
+    b.hidden = false; b.textContent = n > 1 ? `有 ${n} 朵花開了！讓小王子把它們畫下來` : "有一朵花開了！讓小王子把它畫下來";
+    b.onclick = () => { b.hidden = true; draw = { ids: pendingDrawings(), i: 0, phase: "walk", t0: performance.now() }; drawn = 0; $("gskip").hidden = false };
+  };
+  const endDrawing = () => {
+    const n = drawn; draw = null; $("sketch").hidden = true; $("gskip").hidden = true;
+    $("gmsg").textContent = `畫好了 ${n} 朵花，都收進植物圖鑑了`;
+    const b = $("gDraw"); b.hidden = false; b.textContent = "去植物圖鑑看看"; b.onclick = () => go("book");
+    $("gBook").textContent = `植物圖鑑（${bookIds().length} 朵）`;
+  };
+  if (!walk) offerDrawing(); else $("gskip").hidden = false;
+  if (empty) $("gmsg").textContent = "風還沒有把種子吹來⋯";
+  $("gskip").onclick = () => {
+    if (walk) { walk = null; $("gskip").hidden = true; offerDrawing(); return }
+    if (draw) { draw.ids.slice(draw.i).forEach(id => { setWs(id, { drawn: today(), fresh: true }); drawn++ }); save(); endDrawing() }
+  };
+  // the prince walks between the rows: princeY is where his feet are, so he can stand beside a plant in any row
+  let princeX = 6, princeY = GH - 2, sketchFor = null;
+  const spot = id => { const { x, y } = plotXY(ws(id).plot || 0); return [x - 9, y + 1] };
+  const sky = () => { ["#0d1129", "#11163a", "#151b45", "#1a2150", "#20285c", "#262f68"].forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(0, i * 10, GW, 10) }); const r = seeded(7); for (let i = 0; i < 50; i++) { ctx.fillStyle = (Math.floor(tick / 3) + i) % 9 ? "rgba(200,205,255,.45)" : "#fff"; ctx.fillRect(Math.floor(r() * GW), Math.floor(r() * 52), 1, 1) } };
+  const ground = () => {
+    for (let x = 0; x < GW; x++) { const top = groundY(x); for (let y = top; y < GH; y++) { const d = y - top; ctx.fillStyle = d < 1 ? "#e0bb82" : d < 4 ? "#d3ad74" : d < 26 ? ((x + y) % 2 ? "#c49c66" : "#b8905f") : ((x + y) % 2 ? "#b08758" : "#a07a50"); ctx.fillRect(x, y, 1, 1) } }
+    [[30, 92], [70, 93], [100, 90], [52, 95]].forEach(([x, y]) => { ctx.fillStyle = "#9c7652"; ctx.fillRect(x, y, 3, 1); ctx.fillRect(x + 1, y - 1, 1, 1) });
+    const ry = groundY(6); ctx.drawImage(sprCanvas(SPR.rose), 4, ry - 6); ctx.globalAlpha = 0.55; ctx.drawImage(sprCanvas(SPR.dome), 1, ry - 9); ctx.globalAlpha = 1;
+    ctx.drawImage(sprCanvas(SPR.sign), 2, groundY(4) + 22);
+    // a low fence behind the last row: a few wooden posts joined by a rope that sags a little (author's pick, 12/2)
+    const posts = []; for (let x = 15; x < GW - 2; x += 16) posts.push(x);
+    for (let k = 0; k < posts.length - 1; k++) { const a = posts[k] + 1, b = posts[k + 1]; for (let x = a; x <= b; x++) { const sag = Math.round(Math.sin((x - a) / (b - a) * Math.PI) * 2); ctx.fillStyle = "#e3cf9a"; ctx.fillRect(x, groundY(x) - 4 + sag, 1, 1) } }
+    posts.forEach(x => { const y = groundY(x) + 1; ctx.fillStyle = "#9c6c46"; ctx.fillRect(x, y - 6, 2, 6); ctx.fillStyle = "#c79a5e"; ctx.fillRect(x, y - 6, 2, 1) });
+  };
+  const plantAt = (id, shown) => {
+    const x = ws(id), p = x.plot == null ? 0 : x.plot, { x: px, y } = plotXY(p), w = byId(id); if (!w) return;
+    const L = plantLook(id, shown); if (L.st < 0) return;
+    ctx.drawImage(plantCanvas(w, L.st, L.o, true), px, y - 15);
+    if (L.o.dry && tick % 8 < 5) { ctx.fillStyle = "#8fd3ff"; ctx.fillRect(px + 5, y - 19, 1, 2); ctx.fillRect(px + 4, y - 18, 1, 1) }
+    if (gardenSel === id && tick % 8 < 5) { ctx.fillStyle = "#f2c14e"; ctx.fillRect(px + 5, y - 22, 1, 1); ctx.fillRect(px + 4, y - 23, 3, 1) }
+  };
+  const frame = () => {
+    sky(); ground();
+    for (let p = 0; p < PLOTS; p++) { const { x, y } = plotXY(p); ctx.fillStyle = "#8a6040"; ctx.fillRect(x + 3, y - 2, 4, 1); ctx.fillStyle = "#6b4a2e"; ctx.fillRect(x + 2, y - 1, 6, 1) }
+    const ids = growingIds().sort((a, b) => plotXY(ws(a).plot || 0).y - plotXY(ws(b).plot || 0).y);
+    const STEP = 1100;
+    if (walk && walk.i < walk.ids.length) {
+      const id = walk.ids[walk.i], k = (performance.now() - walk.t0) / STEP, [tx, ty] = spot(id);
+      if (k < 0.45) { const f = Math.min(1, k / 0.45 * 0.35 + 0.08); princeX += (tx - princeX) * f; princeY += (ty - princeY) * f } else { princeX = tx; princeY = ty }
+      if (k >= 1) { delete walk.shown[id]; walk.i++; walk.t0 = performance.now(); $("gmsg").textContent = `小王子在照顧花園⋯（${walk.i} / ${walk.ids.length}）` }
+    } else if (walk) { walk = null; $("gskip").hidden = true; offerDrawing() }
+    const watering = walk && walk.i < walk.ids.length && (performance.now() - walk.t0) / STEP >= 0.45;
+    const sketching = draw && draw.phase !== "walk", moving = (walk && !watering) || (draw && draw.phase === "walk");
+    const px = Math.round(princeX), py = Math.round(princeY) - 14;
+    const drawPrince = () => {
+      ctx.drawImage(sprCanvas(moving ? (Math.floor(tick / 2) % 2 ? SPR.walk1 : SPR.walk2) : tick % 6 < 3 ? SPR.prince : SPR.prince2), px, py);
+      if (sketching) {   // paper in his hands and a crayon moving over it
+        const x0 = px + 8, y0 = py + 6; ctx.fillStyle = "#f4ecd8"; ctx.fillRect(x0, y0, 6, 5); ctx.fillStyle = "#c9b48e"; ctx.fillRect(x0 + 1, y0 + 1, 4, 1); ctx.fillRect(x0 + 1, y0 + 3, 3, 1);
+        const cx = x0 + 1 + (tick % 4), c = flowerLook(byId(draw.ids[Math.min(draw.i, draw.ids.length - 1)])).c; ctx.fillStyle = c; ctx.fillRect(cx, y0 - 2, 1, 3);
+      }
+      if (watering) { ctx.drawImage(sprCanvas(SPR.wcan), px + 9, py + 6); ctx.fillStyle = "#8fd3ff"; for (let k = 0; k < 3; k++) { const f = ((tick * 0.3) + k / 3) % 1; ctx.fillRect(px + 18 + Math.round(f * 2), py + 8 + Math.round(f * 6), 1, 2) } }
+    };
+    // plants in rows behind him first, then the prince, then the rows in front of him (they hide his feet)
+    let placed = false;
+    ids.forEach(id => { if (!placed && plotXY(ws(id).plot || 0).y > princeY) { drawPrince(); placed = true } plantAt(id, walk && walk.shown[id]) });
+    if (!placed) drawPrince();
+    if (empty) for (let k = 0; k < 4; k++) { const x = (tick * (0.6 + k * 0.15) + k * 37) % (GW + 20) - 10, y = 18 + k * 9 + Math.round(Math.sin(tick / 6 + k) * 3); ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.fillRect(Math.round(x), y, 1, 1); ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(Math.round(x) - 1, y, 1, 1); ctx.fillRect(Math.round(x), y - 1, 1, 1) }
+    if (draw) drawStep();
+  };
+  const drawStep = () => {
+    if (draw.i >= draw.ids.length) { endDrawing(); return }
+    const id = draw.ids[draw.i], w = byId(id), el = $("sketch"), now = performance.now(), [tx, ty] = spot(id);
+    if (draw.phase === "walk") {
+      princeX += (tx - princeX) * 0.12; princeY += (ty - princeY) * 0.12; $("gmsg").textContent = `小王子走到 ${w.w} 旁邊⋯`;
+      if (Math.hypot(tx - princeX, ty - princeY) < 0.6 || now - draw.t0 > 1600) { princeX = tx; princeY = ty; draw.phase = "prep"; draw.t0 = now }
+      return;
+    }
+    if (draw.phase === "prep") {
+      $("gmsg").textContent = "小王子拿出紙和蠟筆⋯";
+      if (now - draw.t0 > 1500) { draw.phase = "draw"; draw.t0 = now; sketchFor = null }
+      return;
+    }
+    const k = (now - draw.t0) / 3000;
+    if (sketchFor !== id) {
+      $("gmsg").textContent = `第 ${draw.i + 1} / ${draw.ids.length} 朵`;
+      sketchFor = id; el.hidden = false; el.classList.remove("done");
+      el.innerHTML = `<span class="h">小王子在畫 ${esc(w.w)}⋯</span><div class="paper"><canvas width="16" height="24" id="skc"></canvas><i class="crayon" id="cray" style="background:${flowerLook(w).c}"></i></div><span class="w" lang="en">${esc(w.w)}</span><span class="z">${esc(w.zh)}</span><span class="n" id="skn"></span>`;
+      const src = plantCanvas(w, Math.max(4, ws(id).s), { soil: false }), d = src.getContext("2d").getImageData(0, 0, 16, 24).data, px = [];
+      for (let y = 23; y >= 0; y--) for (let x = 0; x < 16; x++) { const a = (y * 16 + x) * 4; if (d[a + 3]) px.push([x, y, `rgb(${d[a]},${d[a + 1]},${d[a + 2]})`]) }
+      draw.px = px; draw.shown = 0;
+    }
+    const want = Math.floor(Math.min(1, k / 0.6) * draw.px.length), g = $("skc").getContext("2d"), cr = $("cray");
+    for (; draw.shown < want; draw.shown++) { const [x, y, c] = draw.px[draw.shown]; g.fillStyle = c; g.fillRect(x, y, 1, 1); cr.style.left = (x * 4 + 2) + "px"; cr.style.top = (y * 4 - 10) + "px"; cr.style.background = c }
+    if (k > 0.6) { el.classList.add("done"); $("skn").textContent = `收進植物圖鑑・第 ${bookIds().length + 1} 朵` }
+    if (k >= 1) { setWs(id, { drawn: today(), fresh: true }); save(); drawn++; draw.i++; draw.phase = "walk"; draw.t0 = now; sketchFor = null; el.hidden = true; el.classList.remove("done") }
+  };
+  let last = 0;
+  const loop = ts => { if (ts - last > 110) { tick++; last = ts } frame(); anim = requestAnimationFrame(loop) };
+  frame(); anim = requestAnimationFrame(loop);
+  // tap a plant to see its word
+  const showCard = id => {
+    const w = byId(id), x = ws(id), t = today(), state = x.due <= t ? (x.lw ? "口渴，而且垂著頭（上次答錯）" : "口渴了") : x.s === 3 && x.due <= t + 1 ? "花苞微微發光：明天澆水就會開花" : x.lw ? "垂著頭（上次答錯）" : `下次澆水：${mdLabel(x.due)}`;
+    $("gcard").innerHTML = `<div class="row"><span class="word" lang="en" style="font-size:24px">${esc(w.w)}</span><span class="row" style="gap:6px"><button class="speak sm" id="gsw" aria-label="聽單字">${speakerSvg()}<span>單字</span></button>${w.ex ? `<button class="speak sm" id="gse" aria-label="聽句子">${speakerSvg()}<span>句子</span></button>` : ""}</span></div>
+      <span class="pos">${esc(w.pos)}　<span style="font-family:var(--font-zh);color:var(--ink)">${esc(w.zh)}</span></span>
+      <p class="note">${STAGES[Math.max(0, Math.min(5, x.s))]} · ${esc(state)}</p>${w.ex ? `<p class="ex" lang="en" style="font-size:15px">${esc(w.ex)}</p><p class="exzh">${esc(w.exZh)}</p>` : ""}`;
+    $("gsw").onclick = () => speak(w.w); const se = $("gse"); if (se) se.onclick = () => speak(w.ex, 0.92);
+    speak(w.w);
+  };
+  cv.onclick = e => {
+    const b = cv.getBoundingClientRect(), tx = (e.clientX - b.left) / b.width * GW, ty = (e.clientY - b.top) / b.height * GH;
+    let best = null, bd = 9; growingIds().forEach(id => { const { x, y } = plotXY(ws(id).plot || 0), d = Math.hypot(x + 5 - tx, y - 7 - ty); if (d < bd) { bd = d; best = id } });
+    if (best) { gardenSel = best; showCard(best) }
+  };
+  if (gardenSel && growingIds().includes(gardenSel)) showCard(gardenSel); else gardenSel = null;
+}
+
+/* ---------- 植物圖鑑 ----------
+   A book the prince fills with every flower that has bloomed, five to a page, on paper-coloured pages. Pages turn with
+   a pixel page-curl drawn on a canvas over the page. Tap a word to open its example sentence; both can be heard. */
+let bookPage = 0, bookOpen = null, bookBusy = false;
+const BOOK_PER = 5;
+function bookPages() { return 1 + Math.ceil(bookIds().length / BOOK_PER) }
+function bookPageHtml(n) {
+  const ids = bookIds();
+  if (n === 0) {
+    const last = ids[ids.length - 1], growing = growingIds().length;
+    return `<div class="bcover"><canvas width="16" height="24" data-bp="${last ? esc(last) : ""}"></canvas><span class="bt" lang="en">Flora of B612</span><span class="bz">B612 植物圖鑑</span>
+      <span class="bn">${ids.length ? `小王子畫下每一朵為你開的花<br>開花 ${ids.length} 朵 · 在長大 ${growing} 株` : "第一朵花，還在路上<br>種子第 1、4、11 天都答對就會開花"}</span></div>`;
+  }
+  const page = ids.slice((n - 1) * BOOK_PER, n * BOOK_PER);
+  const slots = page.concat(Array(BOOK_PER - page.length).fill(null));
+  return `<div class="bhead"><span lang="en">Flora of B612</span><span>開花 ${ids.length} 朵</span></div><div class="bslots">` + slots.map(id => {
+    if (!id) return `<div class="bslot empty"></div>`;
+    const w = byId(id), x = ws(id), open = bookOpen === id;
+    return `<div class="bslot${open ? " open" : ""}"><div class="bent" data-be="${esc(id)}"><canvas width="16" height="24" data-bp="${esc(id)}"></canvas>
+      <div class="bt2"><span><span class="bw" lang="en">${esc(w.w)}</span> <span class="bpos">${esc(w.pos)}</span>${x.fresh ? ` <span class="bnew">新</span>` : ""}</span><span class="bzh">${esc(w.zh)}</span>
+        <span class="bmeta">${STAGES[Math.min(5, x.s)]}${x.bloom ? ` · ${mdLabel(x.bloom)} 開花` : ""}${(x.wilts || []).map(d => ` · ${mdLabel(d)} 枯萎過一次`).join("")} · ${open ? "收起 ▴" : "例句 ▾"}</span></div>
+      <button class="bspk" data-say="${esc(id)}" aria-label="聽單字">${speakerSvg()}</button></div>
+      ${open && w.ex ? `<div class="bdet"><div class="row" style="align-items:flex-start;gap:8px"><span class="bex" lang="en">${esc(w.ex)}</span><button class="bspk" data-sayex="${esc(id)}" aria-label="聽句子">${speakerSvg()}</button></div><span class="bexzh">${esc(w.exZh)}</span>${w.tip ? `<span class="btip">${esc(w.tip)}</span>` : ""}</div>` : ""}</div>`;
+  }).join("") + `</div><span class="bfoot">— ${n} —</span>`;
+}
+function fillBookPage(el, n) {
+  el.innerHTML = bookPageHtml(n);
+  el.querySelectorAll("[data-bp]").forEach(c => { const id = c.dataset.bp, w = id ? byId(id) : null; const g = c.getContext("2d"); g.clearRect(0, 0, 16, 24); if (w) paintPlant(g, 0, 0, w, Math.max(4, ws(id).s), { soil: false }); else paintPlant(g, 0, 0, { w: "b612", pos: "n." }, 3, { soil: false }) });
+  el.querySelectorAll("[data-say]").forEach(b => b.onclick = e => { e.stopPropagation(); speak(byId(b.dataset.say).w) });
+  el.querySelectorAll("[data-sayex]").forEach(b => b.onclick = e => { e.stopPropagation(); speak(byId(b.dataset.sayex).ex, 0.92) });
+  el.querySelectorAll("[data-be]").forEach(b => b.onclick = () => { const id = b.dataset.be; bookOpen = bookOpen === id ? null : id; if (bookOpen) speak(byId(id).w); fillBookPage(el, n) });
+}
+function renderBook() {
+  bookPage = 0; bookOpen = null;   // the guide always opens on its cover
+  app.innerHTML = `
+  <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到花園">✕</button><h2 style="font-size:18px">植物圖鑑</h2></div>
+  <div class="book" id="book"><div class="bpage" id="under"></div><div class="bpage" id="over"></div><canvas id="curl" width="120" height="157"></canvas></div>
+  <div class="row"><button class="btn small" id="pv">‹ 上一頁</button><span class="note" id="pn"></span><button class="btn small" id="nx">下一頁 ›</button></div>
+  ${bookPages() > 2 ? `<button class="linkbtn center" id="latest">快速翻到最新的花 »</button>` : ""}`;
+  const $ = id => document.getElementById(id), over = $("over"), under = $("under"), cv = $("curl"), g = cv.getContext("2d");
+  const show = () => {
+    fillBookPage(over, bookPage); under.innerHTML = ""; over.style.clipPath = "none"; g.clearRect(0, 0, 120, 157);
+    $("pn").textContent = `第 ${bookPage + 1} / ${bookPages()} 頁`;
+    // once a page has been seen, its new flowers are no longer new
+    const fresh = bookIds().slice((bookPage - 1) * BOOK_PER, bookPage * BOOK_PER).filter(id => bookPage > 0 && ws(id).fresh);
+    if (fresh.length) { fresh.forEach(id => setWs(id, { fresh: false })); save() }
+  };
+  const curl = p => {
+    const W2 = 120, H2 = 157, xt = 1.35 - 1.7 * p, xb = 1.05 - 1.7 * p, f = v => xt + (xb - xt) * v;
+    over.style.clipPath = `polygon(0 0, ${Math.max(0, xt) * 100}% 0, ${Math.max(0, xb) * 100}% 100%, 0 100%)`;
+    g.clearRect(0, 0, W2, H2);
+    for (let y = 0; y < H2; y++) {
+      const v = y / H2, fl = f(v) * W2, wid = W2 - fl; if (wid <= 0) continue;
+      const bow = Math.sin(v * Math.PI) * 3 * Math.sin(p * Math.PI), left = fl - wid * 0.92 + bow;
+      g.fillStyle = "rgba(60,35,15,.28)"; g.fillRect(Math.round(fl), y, 3, 1); g.fillStyle = "rgba(60,35,15,.14)"; g.fillRect(Math.round(fl) + 3, y, 3, 1);
+      g.fillStyle = "rgba(60,35,15,.2)"; g.fillRect(Math.round(left) - 2, y, 2, 1);
+      for (let x = Math.max(0, Math.round(left)); x < Math.min(W2, Math.round(fl)); x++) { const t = (fl - x) / Math.max(1, fl - left); g.fillStyle = t < 0.15 ? "#c9b48e" : t < 0.35 ? "#d8c7a0" : t < 0.8 ? "#e9dcbc" : "#f3ead2"; g.fillRect(x, y, 1, 1) }
+      if (left >= 0 && left < W2) { g.fillStyle = "#6b4a2e"; g.fillRect(Math.round(left), y, 1, 1) }
+    }
+  };
+  // fast: the quick flip to the newest page turns each page in a few quick frames
+  const flip = (d, fast, then) => {
+    const n = bookPage + d; if ((bookBusy && !fast) || n < 0 || n >= bookPages()) { if (then) then(); return } bookBusy = true; bookOpen = null;
+    if (d > 0) { fillBookPage(under, n); fillBookPage(over, bookPage) } else { fillBookPage(under, bookPage); fillBookPage(over, n) }
+    let step = 0; const steps = fast ? 5 : 11;
+    const tickF = () => { step++; const q = step / steps; curl(d > 0 ? q : 1 - q); if (step < steps) setTimeout(tickF, fast ? 35 : 55); else { bookPage = n; bookBusy = false; show(); if (then) then() } };
+    if (d < 0) curl(1); setTimeout(tickF, fast ? 10 : 30);
+  };
+  const toLatest = () => { if (bookPage >= bookPages() - 1) return; bookBusy = true; flip(1, true, () => { if (bookPage < bookPages() - 1) toLatest(); else bookBusy = false }) };
+  const lt = $("latest"); if (lt) lt.onclick = () => { if (!bookBusy) toLatest() };
+  $("back").onclick = () => go("garden"); $("nx").onclick = () => flip(1); $("pv").onclick = () => flip(-1);
+  let sx = null; $("book").onpointerdown = e => sx = e.clientX; $("book").onpointerup = e => { if (sx != null && Math.abs(e.clientX - sx) > 30) flip(e.clientX < sx ? 1 : -1); sx = null };
+  show();
+}
+
 /* ---------- 設定 ---------- */
 function renderSettings() {
   const st = S.settings;
@@ -1420,6 +1827,15 @@ function renderSettings() {
     <p class="note">手機切到靜音時，B612 也會安靜。</p>
   </section>
   <section class="sect">
+    <h3>🌱 種子（自己手抄的生字）</h3>
+    ${gardenEmpty() ? `<details class="help"><summary>有種子碼嗎？</summary>` : ""}
+    <label for="seedCode">貼上種子碼
+      <textarea id="seedCode" placeholder="B612SEED1:⋯⋯"></textarea></label>
+    <button class="btn small" id="doSeed">放進種子袋</button>
+    <p class="note" id="seedMsg">種子袋裡有 ${bagIds().length} 顆種子，花園裡有 ${growingIds().length} 株。種子跟著帳號走，只有你看得到。</p>
+    ${gardenEmpty() ? `</details>` : ""}
+  </section>
+  <section class="sect">
     <h3>加入自己的單字</h3>
     <label for="imp">一行一個：英文 | 詞性 | 中文
       <textarea id="imp" placeholder="itinerary | n. | 行程表&#10;reimburse | v. | 報銷；償還"></textarea></label>
@@ -1476,6 +1892,13 @@ function renderSettings() {
   $("rate").onchange = () => { save(); speak("negotiate") };
   $("test").onclick = () => speak("negotiate");
   $("sfx").onchange = e => { st.sfx = e.target.checked; save() };
+  $("doSeed").onclick = () => {
+    let list; try { list = parseSeedCode($("seedCode").value) } catch (err) { $("seedMsg").textContent = "這不是種子碼，請確認整段都有複製到（開頭是 B612SEED1:）。"; return }
+    const before = new Set((S.seeds || []).map(sd => sd.w.toLowerCase())), n = addSeeds(list), dup = list.filter(sd => before.has(sd.w.toLowerCase())).length;
+    const known = list.filter(sd => { const c = CANON.get(sd.w.toLowerCase()), x = c && S.words[c]; return !before.has(sd.w.toLowerCase()) && x && x.seen && !x.g }).length;
+    $("seedCode").value = "";
+    $("seedMsg").textContent = `${n - known} 顆種子放進種子袋了${dup ? `（${dup} 顆本來就有）` : ""}${known ? `；${known} 個字已經在火山學過，不用再種` : ""}。到 B612 玫瑰旁邊的木牌，進花園播種。`;
+  };
   $("doImp").onclick = () => {
     const lines = $("imp").value.split(/\n/).map(l => l.trim()).filter(Boolean); let n = 0;
     S.custom = S.custom || [];
