@@ -5,7 +5,7 @@
 
 **這份要一直保持最新**：有新的設計決定、流程改變、檔案結構改變時，順手更新這裡。
 
-> 這個 repo 是公開的，所以這份文件裡沒有密碼、私密金鑰、邀請碼或作者的 Email。
+> 這個 repo 是公開的，所以這份文件裡沒有密碼、私密金鑰、邀請碼或作者的 Email。存檔（commit）用的 Email 也是 GitHub 的代替地址（`…@users.noreply.github.com`），不是作者的 Gmail。
 
 ---
 
@@ -72,7 +72,7 @@
 |---|---|
 | `progress` | 每人一列：`user_id`、`state`（整份進度 JSON）、`updated_at`，RLS 只能讀寫自己的 |
 | `snapshots` | 進度時光機：每天第一次同步前的進度，保留 7 天 |
-| `app_secrets` | 放邀請碼（沒有任何讀取權限，只有資料庫自己看得到）。**換邀請碼**：改 `supabase/accounts.sql` 裡那一行，到 Supabase SQL Editor 重新執行 |
+| `app_secrets` | 放邀請碼（沒有任何讀取權限，只有資料庫自己看得到）。**換邀請碼**：作者自己在 Supabase SQL Editor 執行 `update public.app_secrets set v = '新的邀請碼' where k = 'invite_code';`。**真的邀請碼不要寫進任何檔案**（repo 是公開的），也不用告訴 Claude |
 | `check_invite`（trigger） | 註冊時檢查邀請碼，不對就擋下 |
 | `delete_my_account()` | 讓使用者刪除自己的帳號 |
 
