@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-02 · 花園版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-02 · 紀念品櫃子版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -622,8 +622,24 @@ function blip(ok) {
   });
 }
 
+/* The glass cabinet's doors: a soft music-box run of glass chimes that rises while they open and falls while they
+   close, quiet and slow to match the doors. Follows the 音效 setting and the phone's silent switch, like the others. */
+function chime(up) {
+  if (!S.settings.sfx) return;
+  whenAudio(ac => {
+    const notes = [1318.5, 1568, 1760, 2093, 2349.3], seq = up ? notes : notes.slice().reverse(), t0 = ac.currentTime + 0.02;
+    seq.forEach((f, i) => {
+      const t = t0 + i * 0.42, o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
+      o.type = "sine"; o2.type = "sine"; o.frequency.setValueAtTime(f, t); o2.frequency.setValueAtTime(f * 2.01, t);   // a faint overtone makes it ring like glass
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.035, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+      const g2 = ac.createGain(); g2.gain.value = 0.25; o2.connect(g2).connect(g);
+      o.connect(g).connect(ac.destination); o.start(t); o2.start(t); o.stop(t + 1.45); o2.stop(t + 1.45);
+    });
+  });
+}
+
 /* ---------- 像素圖 ---------- */
-const PAL = { n: "#7b5134", N: "#9c6c46", h: "#f2c14e", H: "#c9962e", s: "#f6d2b0", e: "#2a2440", g: "#4f9a62", G: "#3a7a4c", y: "#f7dd5a", b: "#3b2f4a", r: "#e0556e", R: "#a83a52", l: "#6cbf7a", L: "#3f8a50", t: "#7a5236", v: "#7a5568", V: "#553a4c", x: "#6d6a7c", X: "#4d4a5c", d: "#2c2236", o: "#ff8a3d", f: "#e8833a", F: "#fff1dc", k: "#2a2440", w: "#ffffff", c: "#c9e6ff", W: "#eceaf8", p: "#8a5cc2", P: "#5e3d8a", u: "#4a74c9", z: "#8f8c9e", a: "#8fa8c8", A: "#5f7896", i: "#d6e2ef" };
+const PAL = { n: "#7b5134", N: "#9c6c46", h: "#f2c14e", H: "#c9962e", s: "#f6d2b0", e: "#2a2440", g: "#4f9a62", G: "#3a7a4c", y: "#f7dd5a", b: "#3b2f4a", r: "#e0556e", R: "#a83a52", l: "#6cbf7a", L: "#3f8a50", t: "#7a5236", v: "#7a5568", V: "#553a4c", x: "#6d6a7c", X: "#4d4a5c", d: "#2c2236", o: "#ff8a3d", f: "#e8833a", F: "#fff1dc", k: "#2a2440", w: "#ffffff", c: "#c9e6ff", W: "#eceaf8", p: "#8a5cc2", P: "#5e3d8a", u: "#4a74c9", z: "#8f8c9e", a: "#8fa8c8", A: "#5f7896", i: "#d6e2ef", K: "#4a4060", T: "#5a3a24", Y: "#d9b43a" };
 const SPR = {
   prince: ["...hhhh...", "..hhhhhh..", ".hhhhhhhh.", ".hHhhhhHh.", "..sesses..", "..ssssss..", ".yyyyyyy..", "..gggggyyy", ".gggggggg.", ".gggggggg.", "..gggggg..", "..gg..gg..", "..gg..gg..", "..bb..bb.."],
   prince2: ["...hhhh...", "..hhhhhh..", ".hhhhhhhh.", ".hHhhhhHh.", "..sesses..", "..ssssss..", ".yyyyyyy..", "..gggggyy.", ".ggggggggy", ".gggggggg.", "..gggggg..", "..gg..gg..", "..gg..gg..", "..bb..bb.."],
@@ -636,6 +652,8 @@ const SPR = {
   dead: ["....ddd....", "...xxxxx...", "..xxxxxxX..", ".xxxxxxxXX.", "xxxxxxxxXXX"],
   sprout: ["l.l", "LlL", ".t."],
   sign: ["tttttt", "tFlFFt", "tFFlFt", "tttttt", "..t...", "..t..."],
+  // the little glass cabinet that holds the souvenirs, as seen on the planet
+  cabinet: ["TTTTTTT", "TcccccT", "ThcucyT", "TTTTTTT", "TcrcWcT", "TTTTTTT", "T.....T"],
   // the square tin watering can (author's pick, 12/2): boxy body, handle on top, long spout rising from the bottom
   wcan: [".AAA.....", "A...A...A", "AiaaA..A.", "AiaaA.A..", "AaaaAA...", "AAAAA...."],
   tree: ["..lllll..", ".lllLlll.", "lllLlLlll", ".lL.t.Ll.", "....t....", "...ttt...", "...ttt..."],
@@ -688,7 +706,7 @@ function sprCanvas(rows, flip) {
 
 /* The whole little planet is visible; things on it sit at an angle (0 = top, clockwise) and turn with PHI. */
 const W = 112, H = 84, PX = 56, PY = 50, PR = 24;
-const PLACES = { v0: -0.55, v1: -0.95, v2: 2.3, rose: 0.6, sign: 0.3, baobab: [1.2, -1.5, 2.8, -2.4, 1.85, -3.0] };
+const PLACES = { v0: -0.55, v1: -0.95, v2: 2.3, rose: 0.6, sign: 0.3, cabinet: -1.95, baobab: [1.2, -1.5, 2.8, -2.4, 1.85, -3.0] };
 const CRATERS = [[9, 0.3], [16, -0.9], [12, 1.9], [19, 2.6], [7, -2.2], [18, -1.8], [14, 0.9]];
 const walker = { phi: 0, vel: 0, dist: 0, face: 1, dragging: false, talk: 0 };
 function polar(r, a) { return [PX + r * Math.sin(a), PY - r * Math.cos(a)] }
@@ -761,7 +779,13 @@ function drawScene(cv, tick, opt) {
       for (let k = 0; k < 4; k++) { const p = (tick + k * 4) % 14; ctx.fillStyle = k % 2 ? "#8d8aa8" : "#b9b6cf"; ctx.fillRect(Math.round(x + Math.sin((p + k) / 3) * 2), Math.round(y - p), 2, 2) }
     }
   });
-  (opt.gifts || []).forEach(g => onPlanet(ctx, SPR[g], GIFT_AT[g] + phi));
+  // the souvenirs live in the glass cabinet now (author's choice, 12/2); a new one is carried there when the prince comes home
+  onPlanet(ctx, SPR.cabinet, PLACES.cabinet + phi);
+  if (opt.shelf) {
+    const k = opt.shelf.p, [cx, cy] = polar(PR + 6, PLACES.cabinet + phi), hx = PX + 4, hy = PY - PR - 9;
+    if (k < 0.75) { const f = Math.max(0, (k - 0.4) / 0.35), gx = hx + (cx - hx) * f, gy = hy + (cy - hy) * f - Math.sin(f * Math.PI) * 4; spr(ctx, SPR[opt.shelf.gift], Math.round(gx - 2), Math.round(gy - 3)) }
+    else if (tick % 4 < 2) { ctx.fillStyle = "#fff6a8"; ctx.fillRect(Math.round(cx) - 4, Math.round(cy) - 5, 1, 1); ctx.fillRect(Math.round(cx) + 4, Math.round(cy) - 2, 1, 1) }
+  }
   // the little wooden sign to the garden, next to the rose (it blinks while plants are thirsty or seeds wait)
   if (opt.sign) { onPlanet(ctx, SPR.sign, PLACES.sign + phi); if (opt.sign === 2 && tick % 6 < 3) { const [x, y] = polar(PR + 9, PLACES.sign + phi); ctx.fillStyle = "#f2c14e"; ctx.fillRect(Math.round(x), Math.round(y), 1, 1) } }
   if (opt.fox) onPlanet(ctx, SPR.fox, GIFT_AT.fox + phi);
@@ -964,6 +988,8 @@ function bindWalk(cv, bubble) {
         const w = byId(GALAXY.ids[Math.floor(Math.random() * GALAXY.ids.length)]);
         if (w) { bubble.textContent = `🌌 銀河裡有 ${GALAXY.ids.length} 顆星，這顆是 ${w.w}　${w.zh}`; bubble.hidden = false; speak(w.w); clearTimeout(princeTalk.t); princeTalk.t = setTimeout(() => bubble.hidden = true, 3200); return }
       }
+      // the glass cabinet holds the souvenirs
+      if (view === "home") { const [cx, cy] = polar(PR + 4, PLACES.cabinet + walker.phi); if (Math.hypot(tx - cx, ty - cy) < 7 && Math.cos(PLACES.cabinet + walker.phi) > -0.2) { go("cabinet"); return } }
       // the wooden sign next to the rose leads into the garden
       if (view === "home" && hasGarden()) { const [gx, gy] = polar(PR + 4, PLACES.sign + walker.phi); if (Math.hypot(tx - gx, ty - gy) < 7 && Math.cos(PLACES.sign + walker.phi) > -0.2) { go("garden"); return } }
       // once she has warmed up to you (7 waterings), tapping near the rose lets her speak
@@ -987,10 +1013,10 @@ function render() {
   cancelAnimationFrame(anim); anim = null; anims.spin = 0;
   ensureToday();
   setTimeout(musicSync, 0);
-  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly, title: renderTitle, about: renderAbout, banks: renderBanks, sky: renderSky, garden: renderGarden, book: renderBook, welcome: renderWelcome, auth: renderAuth, reset: renderReset, setup: renderSetup, story: renderStory })[view]();
+  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly, title: renderTitle, about: renderAbout, banks: renderBanks, sky: renderSky, garden: renderGarden, book: renderBook, cabinet: renderCabinet, welcome: renderWelcome, auth: renderAuth, reset: renderReset, setup: renderSetup, story: renderStory })[view]();
 }
 function skyStage() { return S.today.done.filter(Boolean).length }
-const anims = { water: null, dome: null, spin: 0 };   // spin: the title screen turns the planet by itself
+const anims = { water: null, dome: null, spin: 0, shelf: null };   // spin: the title screen turns the planet by itself
 // Soot from a day with no volcano cleared stays until the first volcano of today is cleared.
 function ashToday() { const t = today(); return S.sunsets.length > 0 && Math.min(...S.sunsets) < t - 1 && !S.sunsets.includes(t - 1) && !S.today.done.some(Boolean) }
 function canWater() { return waterHourNow() && S.today.done.some(Boolean) && !S.roseDays.includes(today()) }
@@ -1003,10 +1029,10 @@ function hashId(id) { let h = 2166136261; for (const c of id) h = Math.imul(h ^ 
 function starIds() { return ALL().filter(w => !ws(w.id).g && ws(w.id).s >= STAR_STAGE).sort((a, b) => (ws(b.id).t || 0) - (ws(a.id).t || 0)).map(w => w.id) }
 function sceneOpts(sky) {
   const t = today();
-  const gifts = STOPS.filter(st => st.gift && S.visited.includes(st.id)).map(st => st.gift);
+  const shelf = anims.shelf ? { gift: anims.shelf.gift, p: Math.min(1, (performance.now() - anims.shelf.t0) / 3600) } : null;
   const p = anims.water ? Math.min(1, (performance.now() - anims.water.t0) / 3200) : null;
   const d = anims.dome ? Math.max(0, 1 - (performance.now() - anims.dome.t0) / 1800) : (sky === 3 ? 0 : null);
-  return { sky, jump, gifts, fox: metFox(), ash: ashToday(), love: S.roseDays.length, water: p, dome: d, stars: stars(), starIds: starIds(), sign: hasGarden() ? (thirstyIds().length || canPlant() || pendingDrawings().length ? 2 : 1) : 0, done: S.today.done, streak: streak(), baobabs: dueWords().map(w => t - ws(w.id).due).sort((a, b) => b - a) };
+  return { sky, jump, shelf, fox: metFox(), ash: ashToday(), love: S.roseDays.length, water: p, dome: d, stars: stars(), starIds: starIds(), sign: hasGarden() ? (thirstyIds().length || canPlant() || pendingDrawings().length ? 2 : 1) : 0, done: S.today.done, streak: streak(), baobabs: dueWords().map(w => t - ws(w.id).due).sort((a, b) => b - a) };
 }
 function startAnim(cv, sunset, journey) {
   let last = 0; const total = ALL().length || 1;
@@ -1017,9 +1043,14 @@ function startAnim(cv, sunset, journey) {
       if (p < 0.35) { const k = p / 0.35; walker.phi = anims.water.from + (target - anims.water.from) * k; walker.dist += 0.02; walker.face = 1 }
       if (p >= 1) { const done = anims.water.done; anims.water = null; done() }
     }
+    if (anims.shelf) {   // turn the planet so the cabinet comes to the prince, then he puts the souvenir on the shelf
+      const p = (performance.now() - anims.shelf.t0) / 3600, target = 0.35 - PLACES.cabinet;
+      if (p < 0.4) { const k = p / 0.4; walker.phi = anims.shelf.from + (target - anims.shelf.from) * k; walker.dist += 0.02; walker.face = -1 }
+      if (p >= 1) { const done = anims.shelf.done; anims.shelf = null; done() }
+    }
     if (anims.dome && performance.now() - anims.dome.t0 > 1900) anims.dome = null;
     if (anims.spin && !walker.dragging) { walker.phi -= anims.spin; walker.dist += anims.spin; walker.face = 1 }
-    const moving = walker.dragging || Math.abs(walker.vel) > 0.002 || anims.water || anims.dome || anims.spin;
+    const moving = walker.dragging || Math.abs(walker.vel) > 0.002 || anims.water || anims.dome || anims.spin || anims.shelf;
     if (!walker.dragging && moving) { walker.phi += walker.vel; walker.dist += Math.abs(walker.vel); walker.vel *= 0.93 }
     else if (!walker.dragging) walker.vel = 0;
     if (ts - last > 125) { tick++; if (jump > 0) jump--; last = ts; frame() }
@@ -1080,7 +1111,7 @@ function renderHome() {
     <span class="chip"><i style="background:var(--leaf)"></i>猴麵包樹<b>${due}</b></span>
     <span class="chip"><i style="background:var(--ember)"></i>看過夕陽<b>${S.sunsets.length} 次</b></span>
     <span class="chip"><i style="background:#ff8fab"></i>玫瑰好感<b>${S.roseDays.length}</b></span>
-    <span class="chip"><i style="background:#9b72cf"></i>紀念物<b>${S.visited.length} / 7</b></span>
+    <button class="chip" id="cabChip"><i style="background:#9b72cf"></i>紀念物<b>${S.visited.length} / 7</b></button>
   </div>
   ${water ? `<button class="btn gold center" id="waterBtn">💧 幫玫瑰澆水</button>` : ""}
   <div class="list">
@@ -1121,6 +1152,10 @@ function renderHome() {
     <button class="btn" data-go="settings">設定</button>
   </nav>`;
   const cv = document.getElementById("scene");
+  if (S.shelfNew && !anims.shelf) {
+    const gift = S.shelfNew, stop = STOPS.find(x => x.gift === gift);
+    anims.shelf = { t0: performance.now() + 400, gift, from: walker.phi, done: () => { S.shelfNew = null; save(); toast(`「${stop ? stop.giftName : "紀念物"}」放上櫃子了`, 2600) } };
+  }
   startAnim(cv, skyStage(), document.getElementById("journey"));
   document.getElementById("journeyBtn").onclick = () => go("planets");
   document.getElementById("mbtn").onclick = () => { S.settings.music = !S.settings.music; saveMusic(); unlockAudio(); musicSync(); toast(S.settings.music ? "背景音樂開啟" : "背景音樂關閉", 1400) };
@@ -1139,6 +1174,7 @@ function renderHome() {
   app.querySelectorAll("[data-icon]").forEach(c => { const i = +c.dataset.icon; drawIcon(c, i === 5 ? SPR.sign : i === 3 ? SPR.tree : i === 2 ? SPR.dead : SPR.volHot, 2) });
   app.querySelectorAll("[data-vol]").forEach(b => b.onclick = () => startSession(+b.dataset.vol));
   const gb = document.getElementById("gardenBtn"); if (gb) gb.onclick = () => go("garden");
+  document.getElementById("cabChip").onclick = () => go("cabinet");
   app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
   const bk = document.getElementById("bkCopy"); if (bk) bk.onclick = () => copyBackup(() => renderHome());
   const bu = document.getElementById("bkUp"); if (bu) bu.onclick = () => { authMode = "up"; go("auth") };
@@ -1475,7 +1511,7 @@ function renderLand() {
   </button>
   <div class="card gift" id="gift" hidden>
     <canvas width="12" height="10" style="width:48px;height:40px;flex:none" id="giftIcon"></canvas>
-    <span><span class="lab">${first ? "得到紀念物" : "你的紀念物"}</span><br>${esc(st.giftName)}<br><span class="note">${st.id === "earth" ? "麥田會種在你的 B612 上，狐狸也會搬來跟你住。" : "它會擺在你的 B612 上，繞著星球走就看得到。"}</span></span>
+    <span><span class="lab">${first ? "得到紀念物" : "你的紀念物"}</span><br>${esc(st.giftName)}<br><span class="note">${st.id === "earth" ? "麥田會收進 B612 的玻璃櫃，狐狸也會搬來跟你住。" : "它會收進 B612 上的玻璃櫃，點櫃子就看得到。"}</span></span>
   </div>
   <button class="btn gold center" id="fly" hidden>${first ? "收下紀念物，飛回 B612" : "飛回 B612"}</button>`;
   const cv = document.getElementById("visit");
@@ -1490,9 +1526,109 @@ function renderLand() {
     if (li === st.lines.length - 1) showEnd();
   };
   document.getElementById("fly").onclick = () => {
-    if (first) S.visited.push(st.id);
+    if (first) { S.visited.push(st.id); S.shelfNew = st.gift }
     S.landing = null; save();
     fly(st.id, "back");
+  };
+}
+
+/* ---------- 紀念品櫃子 ----------
+   A glass display cabinet on B612 holds the souvenirs (author's design, 12/2). Its glass doors open slowly (2.8 s,
+   swinging out to about 130° and resting at an angle) and close slowly when you leave. Seven souvenirs, in the order
+   they were brought home; ones not yet found are a faint "?". Tapping one makes it move and shows its planet's
+   resident with a line of memory and a number about your learning. The hourglass always runs. */
+const SOUV = {
+  crown: ["h....h....h.", "hh..hhh..hh.", "hhhhhhhhhhh.", "hHrHHuHHrHh.", "hhhhhhhhhhh.", "HHHHHHHHHHH."],
+  hat: ["..kkkkk...", "..kKkkk...", "..kKkkk...", "..kkkkk...", "..rrrrr...", "kkkkkkkkk."],
+  starjar: ["..ttttt..", "..TTTTT..", ".c.....c.", "c..y....c", "c.....y.c", "c.y.y...c", "c.yyyyy.c", ".ccccccc."],
+  lamp: ["..kkk..", ".kyyyk.", "kyywyyk", ".kyyyk.", "..kkk..", "...k...", "...k...", "...k...", "..kkk..", ".kkkkk."],
+  globe: ["..uuuu...", ".uullu.t.", "uuulllu.t", "uluuuuu.t", "ulluuuu.t", ".uuuuu.t.", "..uuu.t..", "....tt...", "..ttttt.."],
+  wheat: [".y.y.y.y.", "yyyyyyyyy", ".yyYyyYy.", "..y.y.y..", "...lll...", "...rrr...", "...lll...", "..l.l.l..", ".l..l..l."],
+  mystery: ["..kkkk..", ".kK..kk.", "......kk", ".....kk.", "....kk..", "...kk...", "........", "...kk..."],
+};
+function hourglassRows(t) {
+  const ph = t % 60, top = Math.round((1 - Math.min(ph, 50) / 50) * 6), bot = 6 - top;
+  return ["tttttttt", top >= 5 ? ".cyyyyc." : ".c....c.", top >= 3 ? ".cyyyyc." : top >= 1 ? ".c.yy.c." : ".c....c.", top >= 1 ? "..cyyc.." : "..c..c..", top > 0 ? "...yy..." : "...cc...", top > 0 && ph % 2 ? "..cy.c.." : "..c..c..", bot >= 5 ? ".cyyyyc." : ".c....c.", bot >= 2 ? ".cyyyyc." : ".c.yy.c.", "tttttttt"];
+}
+// what each souvenir remembers, and the number it shows (lines written for B612, not copied from any translation)
+const MEMORY = {
+  king: { line: "國王說：「我命令你，今天把該清的火山清完。這是個合理的命令。」", stat: () => { const n = S.today.done.filter(d => !d).length; return n ? `今天還有 ${n} 座火山沒清` : "今天三座火山都清好了" } },
+  vain: { line: "帽子自己掀了起來。愛慕虛榮的人說：「好吧，這次換我替你拍手！」", stat: () => `你總共學過 ${ALL().filter(w => ws(w.id).seen).length} 個字` },
+  drunk: { line: "酒鬼說：「我喝酒是為了忘記。你每天回來，是為了不要忘記。」", stat: () => `連續 ${streak()} 天沒有中斷` },
+  biz: { line: "商人說：「這些星星是你自己點亮的？那它們比我的值錢。」", stat: () => `點亮了 ${stars()} 顆星星` },
+  lamp: { line: "點燈人說：「早安！⋯⋯晚安！命令就是命令。」", stat: () => `看過 ${S.sunsets.length} 次夕陽` },
+  geo: { line: "地理學家說：「我只記錄不會改變的東西。你記住的字，也不會跑掉了。」", stat: () => BANKS.filter(b => bankStarted(b.id)).map(b => { const p = bankProgress(b.id); return `${b.name} ${Math.round(p.seen / Math.max(1, p.total) * 100)}%` }).join("・") || "還沒開始任何單字庫" },
+  earth: { line: "狐狸說：「麥田的金黃色，會讓我想起你。只有用心才看得清楚。」", stat: () => `馴養了 ${ALL().filter(w => ws(w.id).seen).length} 個字${daysLeft() != null ? `・離考試 ${daysLeft()} 天` : ""}` },
+};
+const CAB_SLOT = [[28, 29], [41, 29], [53, 29], [28, 47], [40, 47], [52, 47], [40, 64]];
+let cabSel = -1;
+function renderCabinet() {
+  const stops = STOPS.slice(1);
+  app.innerHTML = `
+  <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到 B612">✕</button><h2 style="font-size:18px">紀念品櫃子 <span class="note">${S.visited.length} / 7 件</span></h2></div>
+  <canvas class="scene cab" id="ccv" width="80" height="84" role="img" aria-label="玻璃展示櫃，放著 ${S.visited.length} 件紀念物。點一件看小王子想起了什麼"></canvas>
+  <div class="card memo" id="memo"><p class="note">${S.visited.length ? "點架子上的紀念物，看小王子想起了什麼。" : "還沒有紀念物。每遇見 150 個新字，小王子就會飛到下一顆星球，帶一件紀念物回來。"}</p></div>`;
+  const cv = document.getElementById("ccv"), g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
+  const DUR = 2800, MAXA = Math.PI * 0.72, TOP = 11, BOT = 66, DW = 19;
+  const ease = x => -(Math.cos(Math.PI * x) - 1) / 2;
+  let from = 0, to = 0, t0 = performance.now(), selT = 0, leaving = false;
+  const doorP = () => { const k = Math.min(1, (performance.now() - t0) / DUR); return from + (to - from) * ease(k) };
+  const setDoors = v => { from = doorP(); to = v; t0 = performance.now(); chime(v > 0) };
+  setTimeout(() => { if (view === "cabinet" && !leaving) setDoors(1) }, 700);
+  const plank = (x, y, w) => { g.fillStyle = "#9c6c46"; g.fillRect(x, y, w, 2); g.fillStyle = "#c79a5e"; g.fillRect(x, y, w, 1) };
+  const put = (rows, cx, y, dy = 0) => { const c = sprCanvas(rows); g.drawImage(c, Math.round(cx - c.width / 2), y - c.height + dy); return c };
+  const door = (hinge, dir, p) => {
+    const ang = p * MAXA, reach = DW * Math.cos(ang), grow = 5 * Math.sin(ang), fe = Math.round(hinge + dir * reach);
+    const a = Math.min(hinge, fe), b = Math.max(hinge, fe), span = Math.max(1, b - a), back = Math.cos(ang) < 0;
+    for (let x = a; x <= b; x++) { const f = Math.abs(x - hinge) / Math.max(1, Math.abs(fe - hinge)), e = Math.round(grow * f), top = TOP - e, bot = BOT + e; g.fillStyle = back ? "rgba(201,230,255,.12)" : "rgba(201,230,255,.07)"; g.fillRect(x, top, 1, bot - top); g.fillStyle = "#8a6040"; g.fillRect(x, top, 1, 1); g.fillRect(x, bot - 1, 1, 1) }
+    const eg = Math.round(grow); g.fillStyle = "#8a6040"; g.fillRect(hinge, TOP, 1, BOT - TOP); g.fillRect(fe, TOP - eg, 1, BOT - TOP + eg * 2);
+    if (p > 0.05) { g.fillStyle = "#5a3a24"; g.fillRect(fe + (fe < hinge ? -1 : 1), TOP - eg, 1, BOT - TOP + eg * 2) }
+    g.fillStyle = "#c79a5e"; g.fillRect(fe + (fe < hinge ? 1 : -1), 37, 1, 3);
+    if (span > 4) { const n = Math.min(span - 3, 9); g.fillStyle = "rgba(255,255,255,.32)"; for (let k = 0; k < n; k++) { const xx = hinge < fe ? a + 2 + k : b - 2 - k, f = Math.abs(xx - hinge) / Math.max(1, span), e = Math.round(grow * f); g.fillRect(xx, TOP + 5 - e + k * 2, 1, 2) } g.fillStyle = "rgba(255,255,255,.18)"; for (let k = 0; k < Math.min(span - 3, 5); k++) g.fillRect(hinge < fe ? a + 4 + k : b - 4 - k, TOP + 26 + k * 2, 1, 1) }
+    if (p > 0.05 && p < 0.97) for (let k = 0; k < 3; k++) { const yy = TOP + 8 + ((tick * 3 + k * 17) % (BOT - TOP - 10)); if ((tick + k * 5) % 9 < 4) { g.fillStyle = "#fff6c8"; g.fillRect(fe, yy, 1, 1); g.fillStyle = "rgba(255,246,200,.35)"; g.fillRect(fe - 1, yy, 3, 1) } }
+  };
+  const frame = () => {
+    const p = doorP(), t = tick - selT;
+    g.fillStyle = "#1a1f45"; g.fillRect(0, 0, 80, 84); g.fillStyle = "#2a1f3a"; g.fillRect(0, 80, 80, 4);
+    g.fillStyle = "#5a3a24"; g.fillRect(18, 8, 44, 68); g.fillStyle = "#3b2618"; g.fillRect(21, 11, 38, 55);
+    for (let x = 22; x < 58; x += 5) { g.fillStyle = "#44301e"; g.fillRect(x, 11, 1, 55) }
+    plank(21, 29, 38); plank(21, 47, 38); plank(21, 64, 38);
+    stops.forEach((st, i) => {
+      const [cx, y] = CAB_SLOT[i], has = S.visited.includes(st.id), on = i === cabSel;
+      if (!has) { g.globalAlpha = 0.5; put(SOUV.mystery, cx, y); g.globalAlpha = 1; return }
+      if (st.gift === "hourglass") { put(hourglassRows(tick), cx, y); }
+      else if (st.gift === "hat") put(SOUV.hat, cx, y, on ? -Math.max(0, Math.round(Math.sin(t / 2) * 3)) : 0);
+      else if (st.gift === "crown") put(SOUV.crown, cx, y, on && t % 6 < 3 ? -1 : 0);
+      else if (st.gift === "lamp") { if (on && Math.floor(t / 6) % 2 === 0) { g.fillStyle = "rgba(255,233,140,.22)"; g.fillRect(cx - 7, y - 14, 15, 9); g.fillStyle = "rgba(255,233,140,.14)"; g.fillRect(cx - 9, y - 15, 19, 12) } put(SOUV.lamp, cx, y) }
+      else if (st.gift === "globe") { const rows = on ? SOUV.globe.map((rw, j) => { if (j < 1 || j > 6) return rw; const core = [...rw.slice(0, 7)], idx = core.map((c, k) => c === "u" || c === "l" ? k : -1).filter(k => k >= 0), vals = idx.map(k => core[k]); idx.forEach((k, m) => core[k] = vals[(m + Math.floor(t / 2)) % vals.length]); return core.join("") + rw.slice(7) }) : SOUV.globe; put(rows, cx, y) }
+      else if (st.gift === "wheat") { const c = sprCanvas(SOUV.wheat), x = Math.round(cx - c.width / 2), sw = on ? Math.round(Math.sin(t / 3)) : 0; g.drawImage(c, 0, 0, 9, 4, x + sw, y - c.height, 9, 4); g.drawImage(c, 0, 4, 9, 5, x, y - c.height + 4, 9, 5); if (on && t > 4) g.drawImage(sprCanvas(SPR.fox), x + 10, y - 8) }
+      else if (st.gift === "starjar") { put(SOUV.starjar, cx, y); if (on) { if (t % 4 < 2) { g.fillStyle = "#fff"; g.fillRect(cx - 1, y - 6, 1, 1) } g.fillStyle = "#fff6a8"; g.fillRect(cx, y - 9 - (t % 4), 1, 1) } }
+      if (on && tick % 8 < 5) { g.fillStyle = "#f2c14e"; g.fillRect(cx, y - 14, 1, 1); g.fillRect(cx - 1, y - 15, 3, 1) }
+    });
+    g.fillStyle = "#5a3a24"; g.fillRect(18, 66, 44, 10); g.fillStyle = "#7a5236"; g.fillRect(20, 68, 40, 6); g.fillStyle = "#3b2618"; g.fillRect(16, 6, 48, 3); g.fillRect(19, 76, 3, 2); g.fillRect(58, 76, 3, 2); g.fillStyle = "#7a5236"; g.fillRect(16, 5, 48, 1);
+    door(21, 1, p); door(59, -1, p);
+    if (p > 0.9) { g.fillStyle = "rgba(255,246,200,.5)"; [[30, 14], [50, 33], [34, 52]].forEach(([x, y], i) => { if ((tick + i * 7) % 14 < 5) g.fillRect(x, y, 1, 1) }) }
+  };
+  let last = 0; const loop = ts => { if (ts - last > 90) { tick++; last = ts } frame(); anim = requestAnimationFrame(loop) };
+  frame(); anim = requestAnimationFrame(loop);
+  // tap the cabinet to open it; once open, tap a souvenir to remember, or tap the glass / the wood to close it again
+  cv.onclick = e => {
+    if (leaving) return;
+    const memo = document.getElementById("memo");
+    if (to === 0) { setDoors(1); memo.innerHTML = `<p class="note">點架子上的紀念物，看小王子想起了什麼；點玻璃門就會關上。</p>`; return }
+    if (doorP() < 0.6) return;   // still opening
+    const b = cv.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 80, y = (e.clientY - b.top) / b.height * 84;
+    let bi = -1, bd = 9; CAB_SLOT.forEach(([cx, sy], i) => { const d = Math.hypot(cx - x, sy - 5 - y); if (d < bd) { bd = d; bi = i } });
+    if (bi < 0) { cabSel = -1; setDoors(0); memo.innerHTML = `<p class="note">玻璃門關上了。再點一下櫃子，就會打開。</p>`; return }
+    const st = stops[bi];
+    if (!S.visited.includes(st.id)) { cabSel = -1; const left = Math.max(0, (bi + 1) * LEG - seenCount()); memo.innerHTML = `<span class="lab">還沒拜訪的星球</span><p>${left ? `再遇見 ${left} 個新字，就會抵達${esc(st.name)}，帶回這件紀念物。` : `已經可以飛去${esc(st.name)}了，回到 B612 出發吧。`}</p>`; return }
+    cabSel = bi; selT = tick; const m = MEMORY[st.id];
+    memo.innerHTML = `<div class="row" style="justify-content:flex-start;gap:10px;align-items:center"><canvas id="who" style="height:44px;image-rendering:pixelated;flex:none"></canvas><div><span class="lab">${esc(st.giftName)}</span><p>${esc(m.line)}</p></div></div><p class="stat-line">${esc(m.stat())}</p>`;
+    const who = document.getElementById("who"), c = sprCanvas(RESIDENT[st.id]); who.width = c.width; who.height = c.height; who.getContext("2d").drawImage(c, 0, 0);
+  };
+  document.getElementById("back").onclick = () => {
+    if (leaving) { cabSel = -1; go("home"); return }   // a second tap skips the slow closing
+    leaving = true; setDoors(0); setTimeout(() => { if (view === "cabinet") { cabSel = -1; go("home") } }, DUR + 100);
   };
 }
 

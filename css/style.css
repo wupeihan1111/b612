@@ -226,3 +226,10 @@ textarea{min-height:110px;font-family:var(--font-en);font-size:14px;resize:verti
 .bslot.open{flex:0 0 auto;padding:4px 0}
 .bslot.empty{border-bottom-color:transparent}
 .bfoot{margin-top:auto;text-align:center;font-size:11px;color:#9a7a56}
+/* 紀念品櫃子 */
+button.chip{font:inherit;color:inherit;cursor:pointer;text-align:left}
+.scene.cab{aspect-ratio:80/84;cursor:pointer;touch-action:auto}
+.memo{gap:6px;min-height:92px}
+.memo .lab{font-size:12px;color:var(--gold)}
+.memo p{font-size:14px}
+.memo .stat-line{border-top:1px dashed var(--line);padding-top:6px;color:#ffe9a8;font-size:13px}
