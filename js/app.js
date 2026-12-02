@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-02 · 紀念品櫃子版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-02 · 櫃子問號修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -1544,7 +1544,8 @@ const SOUV = {
   lamp: ["..kkk..", ".kyyyk.", "kyywyyk", ".kyyyk.", "..kkk..", "...k...", "...k...", "...k...", "..kkk..", ".kkkkk."],
   globe: ["..uuuu...", ".uullu.t.", "uuulllu.t", "uluuuuu.t", "ulluuuu.t", ".uuuuu.t.", "..uuu.t..", "....tt...", "..ttttt.."],
   wheat: [".y.y.y.y.", "yyyyyyyyy", ".yyYyyYy.", "..y.y.y..", "...lll...", "...rrr...", "...lll...", "..l.l.l..", ".l..l..l."],
-  mystery: ["..kkkk..", ".kK..kk.", "......kk", ".....kk.", "....kk..", "...kk...", "........", "...kk..."],
+  // a souvenir not found yet: a pale gold "?" on a small empty stand, softly glowing (author: the dark one was too hard to see)
+  mystery: ["..hhhh..", ".hH..hh.", "......hh", ".....hh.", "....hh..", "...hh...", "........", "...hh...", "........", ".TTTTTT."],
 };
 function hourglassRows(t) {
   const ph = t % 60, top = Math.round((1 - Math.min(ph, 50) / 50) * 6), bot = 6 - top;
@@ -1595,7 +1596,7 @@ function renderCabinet() {
     plank(21, 29, 38); plank(21, 47, 38); plank(21, 64, 38);
     stops.forEach((st, i) => {
       const [cx, y] = CAB_SLOT[i], has = S.visited.includes(st.id), on = i === cabSel;
-      if (!has) { g.globalAlpha = 0.5; put(SOUV.mystery, cx, y); g.globalAlpha = 1; return }
+      if (!has) { g.globalAlpha = 0.55 + 0.25 * Math.sin((tick + i * 9) / 8); put(SOUV.mystery, cx, y); g.globalAlpha = 1; return }
       if (st.gift === "hourglass") { put(hourglassRows(tick), cx, y); }
       else if (st.gift === "hat") put(SOUV.hat, cx, y, on ? -Math.max(0, Math.round(Math.sin(t / 2) * 3)) : 0);
       else if (st.gift === "crown") put(SOUV.crown, cx, y, on && t % 6 < 3 ? -1 : 0);
