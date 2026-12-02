@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-02 · 櫃子問號修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-02 · 星座修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -337,8 +337,16 @@ function paintBankIcons(root = app) {
   root.querySelectorAll("[data-bicon]").forEach(c => { const rows = SPR[bankById(c.dataset.bicon).sprite]; c.width = rows[0].length; c.height = rows.length; spr(c.getContext("2d"), rows, 0, 0) });
 }
 function bankIds(id) { return [...new Set(UNITS[id].flatMap(u => u.ids))] }
-function bankProgress(id) { const ids = bankIds(id), seen = ids.filter(x => ws(x).seen).length; return { seen, total: ids.length, done: seen >= ids.length } }
-function bankStarted(id) { return id === bankId() || bankIds(id).some(x => ws(x).seen) }
+// Constellations count only words learned in the volcanoes: a word the garden taught is left out of both the lit
+// count and the total, so seeds never light a constellation and a bank can still be finished.
+function bankProgress(id) { const ids = bankIds(id).filter(x => !ws(x).g), seen = ids.filter(x => ws(x).seen).length; return { seen, total: ids.length, done: seen >= ids.length } }
+// A constellation shows for the bank you are studying, and for any bank in which you have learned at least one whole
+// unit (author's rule, 12/2). A few words a bank merely shares with your book do not make it appear; they still count
+// toward it, so it is already partly lit when it does.
+function bankStarted(id) {
+  if (id === bankId()) return true;
+  return UNITS[id].some(u => { const ids = u.ids.filter(x => !ws(x).g); return ids.length > 0 && ids.every(x => ws(x).seen) });
+}
 // the unit a word is taught in, within the chosen bank (your own words have no unit)
 function unitOf(id) { return UNITS[bankId()].find(u => u.ids.includes(id)) || null }
 function volLabel(ids) { return [...new Set(ids.map(unitLabel))].join("＋") }

@@ -41,7 +41,7 @@
 | `sw.js` | Service worker（離線快取） |
 | `version.json` | 線上版本號，App 用它判斷要不要跳「有新版本」 |
 | `supabase/*.sql` | 資料庫設定（作者都已經在 Supabase 執行過） |
-| `tests/rules.html` | 自動測試，76 項 |
+| `tests/rules.html` | 自動測試，80 項 |
 | `tools/seedcode.py` | 把種子單字（JSON）轉成「種子碼」 |
 | `private/` | 作者個人的種子原始檔和種子碼，**不上傳 GitHub**（在 `.gitignore` 裡） |
 | `docs/RULES.md` | 規則說明（以這份為準） |

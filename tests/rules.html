@@ -109,6 +109,11 @@
     check("兩個單字庫都有的字：學一次，兩邊都算", [bankProgress("hackers").seen, bankProgress("topic").seen], [1, 1]);
     reset(); learn(bankIds("movie"));
     check("學完整個單字庫：標示完成", bankProgress("movie").done, true);
+    reset(); learn(UNITS.hackers[0].ids);
+    check("只學了 Hackers Day 1（裡面有電影單字也有的字）：星空只出現玫瑰座", BANKS.filter(b => bankStarted(b.id)).map(b => b.id), ["hackers"]);
+    check("共用的字還是算進電影單字的進度", bankProgress("movie").seen > 0, true);
+    reset(); learn(UNITS.topic[0].ids);
+    check("完整學完主題單字的一課：狐狸座也出現", BANKS.filter(b => bankStarted(b.id)).map(b => b.id), ["hackers", "topic"]);
 
     sec("一、單字的狀態與複習");
     const id = UNITS.hackers[0].ids[0];
@@ -220,6 +225,8 @@
     { startSession(7); check("陪種子說說話：都是練習", Object.values(SES.mode).every(m => m === "practice"), true);
       applySRS("s-vase", true); SES = null; check("練習答對：不升級", ws("s-vase").s, 2) }
     { const a = copy(S), b = copy(S); a.seeds = []; check("同步合併：兩邊的種子合在一起", mergeStates(a, b).seeds.map(sd => sd.w), ["vase"]) }
+    { reset(); addSeeds(parseSeedCode(seedCode([[bookWord.w, "v.", "書裡也有", "", "", null]]))); const before = bankProgress("hackers"); plantAll(true);
+      const after = bankProgress("hackers"); check("花園種的書本字：不算進星座（亮的數和總數都不算它）", [after.seen, after.total], [before.seen, before.total - 1]) }
   } catch (e) {
     fail++; out.insertAdjacentHTML("beforeend", `<div class="t no">✗ 測試本身出錯：${String(e && e.stack || e).replace(/</g, "&lt;")}</div>`);
   }
