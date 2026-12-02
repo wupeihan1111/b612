@@ -88,10 +88,11 @@
 2. 改程式。每次上線要一起改三個地方：`js/app.js` 的 `APP_VERSION`、`version.json`、`sw.js` 的 `CACHE`（數字加一）。
 3. 檢查語法（Mac 上沒有 node，可用）：
    `osascript -l JavaScript -e "ObjC.import('Foundation'); new Function(\$.NSString.stringWithContentsOfFileEncodingError('$PWD/js/app.js',4,null).js); 'ok'"`
-4. 本機預覽：在專案資料夾跑 `python3 -m http.server 8612`，用內建瀏覽器打開 `http://localhost:8612/`（手機尺寸、示範資料、音樂關掉）。舊檔案被快取時，先 `fetch(檔案, {cache:"reload"})` 再重新整理。
-5. 打開 `http://localhost:8612/tests/rules.html`，**全部通過**才往下。
+4. 本機預覽：用 `.claude/launch.json` 的 `b612-site`（`python3 -m http.server 8613`），在內建瀏覽器打開 `http://localhost:8613/`（手機尺寸、示範資料、音樂關掉）。舊檔案被快取時，先 `fetch(檔案, {cache:"reload"})` 再重新整理。
+5. 打開 `http://localhost:8613/tests/rules.html`，**全部通過**才往下。
 6. **給作者在預覽裡看，作者說 OK 才請他 push。** 自己測過不算數。（作者明確要求過兩次）
-7. 在專案資料夾 commit，請作者在 GitHub Desktop 按 Push origin。
+7. 在專案資料夾 commit（這個資料夾的存檔 Email 已設成 GitHub 代替地址 `182489650+wupeihan1111@users.noreply.github.com`，不要改回 Gmail）。推送：終端機沒有 GitHub 登入，要用 **GitHub Desktop 的 Push origin**。作者說「上線」時，Claude 可以用電腦操作（computer use）幫他在 GitHub Desktop 按；說「收工」時不推送，只提醒作者。
+   - GitHub Desktop 找不到 b612（資料夾搬家或改名後會發生）：跑 `open -a "GitHub Desktop" ~/galibuji-workshop/001-b612` → 按 Add Repository，再把清單裡舊的那筆 Remove。
 8. 推完可以用 `curl https://wupeihan1111.github.io/b612/version.json` 確認上線。
 
 ### 需要看作者的真實進度時
@@ -104,6 +105,12 @@
 - 不要讓作者做重複、沒用的測試；不確定手機行為時，老實說，只請他做一次能定案的確認。
 - 作者重視「先說清楚再做」：大改動先講你理解的規則、等他確認。
 - 保留原本的小王子像素圖（作者喜歡）。
+- **畫面設計先畫示意圖**（可以操作的小樣），最好一次給幾款讓作者選；作者看過、選好再寫進程式。
+- 動畫要**慢、平順、夢幻**，不要彈跳、用力、咚咚的感覺（例如櫃子玻璃門）。
+- **比例要對**：東西不能比小王子大（花、澆水壺都改過）；像素圖不要硬縮放，要畫那個尺寸專用的版本。
+- 介面上的小圖示用**像素風**（例如喇叭），不要用 emoji 當圖示。
+- 版面要平均，不要下面空一大塊；也不要擠。
+- 新功能要**貼近小王子原著的故事**（種子像玫瑰一樣被風吹來、小王子畫畫、玻璃罩），不要另外創一顆星球來放東西。
 - 文字內容：例句、故事對話自己寫；小王子原著的句子自己翻譯、不照抄；**不能放歌詞**；電影台詞只能是很短的一句。
 - 不要幫忙下載 YouTube 的音樂。
 - 作者的 Android 和 iPhone 都會用；iPhone 主要用 Safari（主畫面圖示其實是開 Safari，manifest `display: browser`，因為 iPhone 的獨立 App 模式放不出聲音）。
