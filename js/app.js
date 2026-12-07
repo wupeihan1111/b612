@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-07 · 短碼版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-07 · 轉換站完成版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -1787,8 +1787,31 @@ function renderStation() {
       <label class="btn small" for="stFile" style="cursor:pointer">或匯入檔案（.csv .txt .json）</label><input type="file" id="stFile" accept=".csv,.txt,.tsv,.json,.md,text/plain,text/csv,application/json" hidden></div>
     <p class="note">字不多就貼上；字很多時，請朋友的 AI 直接給一個 .csv 檔，用匯入的比較不會漏行。</p>
   </section>
-  <div id="stTable"></div>`;
+  <div id="stTable"></div>
+  <section class="sect">
+    <h3>做過的種子包</h3>
+    <div id="stPacks"><p class="note">讀取中⋯</p></div>
+  </section>`;
   const $ = id => document.getElementById(id);
+  // the packs you have made: code, who for, how many words, how often claimed; switch one off (or on again)
+  const loadPacks = async () => {
+    const box = $("stPacks"); if (!box) return;
+    try {
+      const list = await seedRpc("list_seed_packs") || [];
+      if (!list.length) { box.innerHTML = `<p class="note">還沒有做過種子包。</p>`; return }
+      box.innerHTML = `<div class="packs">${list.map(p => `<div class="pack ${p.disabled ? "off" : ""}">
+        <div class="row"><b>${esc(p.name)}</b><span class="note">${new Date(p.created_at).toLocaleDateString("zh-TW", { month: "numeric", day: "numeric" })}</span></div>
+        <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><span class="code" lang="en">${esc(p.code)}</span><button class="linkbtn" data-pcopy="${esc(p.code)}">複製</button></div>
+        <span class="note">${p.note ? `給 ${esc(p.note)}・` : ""}${p.word_count} 個字・領了 ${p.uses}${p.max_uses ? ` / ${p.max_uses}` : ""} 次${p.disabled ? "・<b class=\"no\">已停用</b>" : ""}</span>
+        <button class="btn small" data-ptoggle="${esc(p.code)}" data-off="${p.disabled ? 1 : 0}">${p.disabled ? "重新啟用" : "停用"}</button></div>`).join("")}</div>`;
+      box.querySelectorAll("[data-pcopy]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.pcopy); toast("短碼複製好了") } catch (e) { toast(b.dataset.pcopy, 4000) } });
+      box.querySelectorAll("[data-ptoggle]").forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        try { await seedRpc("set_seed_pack_disabled", { p_code: b.dataset.ptoggle, p_disabled: b.dataset.off !== "1" }); toast(b.dataset.off === "1" ? "重新啟用了" : "停用了：這組短碼不能再領"); loadPacks() } catch (err) { toast(seedPackError(err)); b.disabled = false }
+      });
+    } catch (err) { box.innerHTML = `<p class="note no">${esc(seedPackError(err))}</p>` }
+  };
+  loadPacks();
   $("back").onclick = () => go("home");
   $("copyPrompt").onclick = async () => { try { await navigator.clipboard.writeText(SEED_PROMPT); toast("提示詞複製好了") } catch (e) { toast("沒辦法自動複製，請長按選取") } };
   $("stFile").onchange = async e => {
@@ -1842,6 +1865,7 @@ function renderStation() {
         const code = await seedRpc("create_seed_pack", { p_name: name, p_note: $("stNote").value.trim(), p_words: rows(), p_max_uses: max > 0 ? max : null });
         $("stOut").innerHTML = `<div class="peek"><span class="note">短碼做好了！傳給朋友，請他到「設定 → 🌱 種子」輸入：</span><b class="code" lang="en">${esc(code)}</b><button class="btn small" id="stCopy">複製短碼</button></div>`;
         $("stCopy").onclick = async () => { try { await navigator.clipboard.writeText(code); toast("短碼複製好了") } catch (e) { toast(code, 4000) } };
+        loadPacks();
       } catch (err) { $("stOut").innerHTML = `<p class="note no">${esc(seedPackError(err))}</p>`; up.disabled = false }
     };
     const mine = $("stMine"); if (mine) mine.onclick = () => { const n = addSeeds(parseSeedCode(makeSeedCode(rows(), ""))); toast(n ? `${n} 顆種子放進你的種子袋了` : "這些種子你的種子袋都已經有了", 2600) };
