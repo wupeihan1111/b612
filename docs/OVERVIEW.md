@@ -40,8 +40,8 @@
 | `audio/` | 背景音樂：`my-song.m4a`（〈小王子〉，作者作曲）、`b612-waltz*.m4a`（八音盒） |
 | `sw.js` | Service worker（離線快取） |
 | `version.json` | 線上版本號，App 用它判斷要不要跳「有新版本」 |
-| `supabase/*.sql` | 資料庫設定（作者都已經在 Supabase 執行過） |
-| `tests/rules.html` | 自動測試，92 項 |
+| `supabase/*.sql` | 資料庫設定（作者在 Supabase SQL Editor 執行；`seedpacks.sql` 是 12/7 新增的短碼設定） |
+| `tests/rules.html` | 自動測試，96 項 |
 | `tools/seedcode.py` | 把種子單字（JSON）轉成「種子碼」 |
 | `private/` | 作者個人的種子原始檔和種子碼，**不上傳 GitHub**（在 `.gitignore` 裡） |
 | `docs/RULES.md` | 規則說明（以這份為準） |
@@ -59,8 +59,10 @@
 4. 適合的字可以在 `data/families.js` 加詞性家族（目標字必須出現在它自己的例句裡）。
 5. 會自動排進「多益 Hackers」單字庫（玫瑰座），不用改程式。
 
-### 轉換站（12/7，第 ① 步）
-- 網址後面加 `#station`（例如 `https://wupeihan1111.github.io/b612/#station`），進到 B612 後就會打開轉換站；第 ② 步會改成設定頁裡只有作者看得到的按鈕。
+### 轉換站（12/7，第 ①② 步）
+- 入口：**設定 → 🌱 種子** 區的「🧰 轉換站」按鈕，只有作者帳號看得到（資料庫 `is_seed_admin()` 判斷）。網址加 `#station` 也能打開，但不是作者只會看到「轉換站只給作者使用」。
+- 「上傳並產生短碼」：填名稱（朋友會看到）、給誰（只有作者看得到）、可以領幾次（空白＝不限）→ 得到像 `ROSE-7K2Q` 的短碼。也可以「放進我的種子袋」或「產生長種子碼」（不上傳）。
+- 朋友：設定 → 🌱 種子 輸入短碼（大小寫、有沒有連字號都可以）→ 先看到「這包有 N 個字」和前幾個字 → 按「放進種子袋」。要登入帳號才能用短碼；長種子碼不用登入。
 - 「複製提示詞」給朋友貼到自己的 AI → 把 AI 的回答貼回來按「檢查」→ 精簡清單：沒問題的字收成一行（點一下展開修改），有問題的字自動展開（✗ 要修正、⚠ 看一下、・資訊）→「產生種子碼」或「放進我的種子袋」。
 - 兩種放進來的方式：**貼上**（字不多）或**匯入檔案**（.csv .txt .json，字很多時請 AI 直接給 .csv）。讀得懂：一行一字用 `|` 分開、Markdown 表格、從網頁複製的表格（tab）、.csv（例句裡的逗號和引號不會被切斷）、JSON。程式在 `js/app.js` 的 `SEED_PROMPT`、`parseWordTable`、`checkSeedRow`。
 
@@ -80,6 +82,9 @@
 | `app_secrets` | 放邀請碼（沒有任何讀取權限，只有資料庫自己看得到）。**換邀請碼**：作者自己在 Supabase SQL Editor 執行 `update public.app_secrets set v = '新的邀請碼' where k = 'invite_code';`。**真的邀請碼不要寫進任何檔案**（repo 是公開的），也不用告訴 Claude |
 | `check_invite`（trigger） | 註冊時檢查邀請碼，不對就擋下 |
 | `delete_my_account()` | 讓使用者刪除自己的帳號 |
+| `seed_admins` | 誰可以建立種子包（目前只有作者）。作者自己在 SQL Editor 用 Email 加入，Email 不寫進檔案 |
+| `seed_packs`、`seed_pack_claims` | 種子包（短碼、名稱、給誰、單字、可領幾次、已領幾次、停用）和誰領過；網站不能直接讀，只能透過下面的函式 |
+| `is_seed_admin()`、`create_seed_pack()`、`peek_seed_pack()`、`claim_seed_pack()`、`list_seed_packs()`、`set_seed_pack_disabled()` | 短碼的所有動作。設定檔在 `supabase/seedpacks.sql` |
 
 - 登入是 Email＋密碼，「Confirm email」是關的。
 - 忘記密碼信會連回網站（Supabase 的 Site URL / Redirect URLs 已設成網站網址）。

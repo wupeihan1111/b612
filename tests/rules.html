@@ -248,6 +248,13 @@
       check("缺中文：要修正；詞性寫法不同：提醒", [c[3].errors.includes("缺中文"), c[3].warns.some(m => /詞性/.test(m))], [true, true]) }
     { reset(); const rows = [["vase", "n.", "花瓶", "A vase is on the desk.", "桌上有花瓶。", ""]];
       check("產生的種子碼可以被設定頁讀回來", parseSeedCode(makeSeedCode(rows, "測試包")).map(sd => [sd.w, sd.zh]), [["vase", "花瓶"]]) }
+
+    sec("短碼");
+    check("短碼格式：ROSE-7K2Q、rose7k2q 都算短碼；種子碼不算", [isShortCode("ROSE-7K2Q"), isShortCode(" rose7k2q "), isShortCode("B612SEED1:abc"), isShortCode("ROSE-7K2")], [true, true, false, false]);
+    check("雲端回的錯誤：翻成看得懂的話", [seedPackError(new Error("PACK_NOT_FOUND")), seedPackError(new Error("PACK_USED_UP")), seedPackError(new Error("NOT_SIGNED_IN"))], ["找不到這組短碼，請確認有沒有打錯。", "這組短碼的領取次數用完了。", "要先登入帳號，才能用短碼領取種子。"]);
+    check("雲端回來的單字：壞掉的行會被丟掉", rowsToSeeds([["vase", "n.", "花瓶", "", "", null], ["he11o", "n.", "你好"], ["x"], "not a row"]).map(sd => sd.w), ["vase"]);
+    { SB.user = null; SB.admin = undefined; let threw = ""; try { await seedRpc("is_seed_admin") } catch (e) { threw = e.message }
+      check("沒登入：不能用短碼", threw, "NOT_SIGNED_IN") }
   } catch (e) {
     fail++; out.insertAdjacentHTML("beforeend", `<div class="t no">✗ 測試本身出錯：${String(e && e.stack || e).replace(/</g, "&lt;")}</div>`);
   }

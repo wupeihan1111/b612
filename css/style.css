@@ -249,3 +249,5 @@ button.chip{font:inherit;color:inherit;cursor:pointer;text-align:left}
 .st-line{display:grid;grid-template-columns:auto auto auto 1fr auto;gap:8px;align-items:baseline;background:var(--panel);border:2px solid var(--line);border-left:5px solid #7fd08a;padding:6px 8px;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
 .st-line .ok{color:#7fd08a}.st-line .en{font-family:var(--font-word);font-size:15px}.st-line .pos{font-size:12px}.st-line .zh{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st-rows{gap:6px}
+.peek{background:var(--panel);border:2px solid var(--line);border-left:5px solid var(--gold);padding:8px 10px;display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.peek .code{font-family:var(--font-en);font-size:24px;letter-spacing:.12em;color:var(--gold)}

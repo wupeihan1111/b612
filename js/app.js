@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-07 · 轉換站第一步";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-07 · 短碼版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -141,6 +141,7 @@ function sbInit() {
     SB.client = window.supabase.createClient(c.url, c.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "b612.auth" } });
     SB.client.auth.onAuthStateChange((ev, session) => {
       const was = SB.user; SB.user = session ? session.user : null;
+      if ((was && was.id) !== (SB.user && SB.user.id)) SB.admin = undefined;   // ask again who may make seed packs
       if (ev === "PASSWORD_RECOVERY") { go("reset"); return }
       if (SB.user && !was) sbPull();
       if (view === "settings") renderSettings();
@@ -304,8 +305,38 @@ function parseSeedCode(code) {
   const o = JSON.parse(decodeURIComponent(escape(atob(code.slice(SEED_TAG.length).replace(/\s+/g, "")))));
   if (!o || o.v !== 1 || !Array.isArray(o.seeds) || o.seeds.length > 500) throw new Error("bad");
   const str = (x, max) => typeof x === "string" ? x.trim().slice(0, max) : "";
-  return o.seeds.filter(r => Array.isArray(r)).map(r => ({ w: str(r[0], 40), pos: str(r[1], 12), zh: str(r[2], 60), ex: str(r[3], 300), exZh: str(r[4], 200), tip: str(r[5], 200) || null }))
+  return rowsToSeeds(o.seeds);
+}
+function rowsToSeeds(rows) {
+  const str = (x, max) => typeof x === "string" ? x.trim().slice(0, max) : "";
+  return (Array.isArray(rows) ? rows : []).filter(r => Array.isArray(r)).slice(0, 500).map(r => ({ w: str(r[0], 40), pos: str(r[1], 12), zh: str(r[2], 60), ex: str(r[3], 300), exZh: str(r[4], 200), tip: str(r[5], 200) || null }))
     .filter(sd => /^[A-Za-z][A-Za-z '.\-]*$/.test(sd.w) && sd.zh);
+}
+/* ---------- 短碼（轉換站第二步）----------
+   Seed packs live in Supabase (supabase/seedpacks.sql). Anyone signed in can look at a pack by its short code and
+   claim it; only the author (listed in seed_admins) can make, list or switch off packs. */
+const SHORT_CODE_RE = /^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/;
+function isShortCode(t) { return SHORT_CODE_RE.test(String(t || "").trim()) }
+function seedPackError(e) {
+  const m = String(e && (e.message || e) || "");
+  return /NOT_SIGNED_IN/.test(m) ? "要先登入帳號，才能用短碼領取種子。"
+    : /PACK_NOT_FOUND/.test(m) ? "找不到這組短碼，請確認有沒有打錯。"
+    : /PACK_DISABLED/.test(m) ? "這組短碼已經停用了。"
+    : /PACK_USED_UP/.test(m) ? "這組短碼的領取次數用完了。"
+    : /NOT_ADMIN/.test(m) ? "只有作者可以建立種子包。"
+    : /BAD_WORDS|TOO_BIG/.test(m) ? "這包單字的格式不對，或太大了（最多 500 個字）。"
+    : "連不上雲端，請確認網路再試一次。";
+}
+async function seedRpc(name, args) {
+  if (!SB.client || !SB.user) throw new Error("NOT_SIGNED_IN");
+  const { data, error } = await SB.client.rpc(name, args || {});
+  if (error) throw new Error(error.message || "RPC_FAILED");
+  return data;
+}
+async function isSeedAdmin() {
+  if (!SB.client || !SB.user) return false;
+  if (SB.admin === undefined) { try { SB.admin = !!(await seedRpc("is_seed_admin")) } catch (e) { return false } }
+  return SB.admin;
 }
 function addSeeds(list) {
   S.seeds = S.seeds || []; const have = new Set(S.seeds.map(sd => sd.w.toLowerCase())); let added = 0;
@@ -1735,6 +1766,13 @@ function checkSeedRow(r, rows, i) {
 function makeSeedCode(rows, name) { return SEED_TAG + btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, name: name || "", seeds: rows })))) }
 let stationRows = [], stationOpen = new Set();   // rows opened by hand (rows with problems always open)
 function renderStation() {
+  // only the author may use the converter: check with the database first
+  if (SB.admin !== true) {
+    app.innerHTML = `<div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到 B612">✕</button><h2 style="font-size:18px">🧰 轉換站</h2></div><p class="note" id="stGate">確認中⋯</p>`;
+    document.getElementById("back").onclick = () => go("home");
+    isSeedAdmin().then(ok => { if (view !== "station") return; if (ok) renderStation(); else document.getElementById("stGate").textContent = SB.user ? "轉換站只給作者使用。" : "請先登入作者的帳號。" });
+    return;
+  }
   app.innerHTML = `
   <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到 B612">✕</button><h2 style="font-size:18px">🧰 轉換站 <span class="note">種子包</span></h2></div>
   <section class="sect">
@@ -1777,10 +1815,13 @@ function renderStation() {
         </div>` }).join("")}</div>
     </section>
     <section class="sect">
-      <h3>4. 產生種子碼</h3>
-      <label for="stName">這包的名稱（例如「小明的生活單字 12 月」）<input class="field" id="stName" maxlength="30"></label>
-      ${bad ? `<p class="note no">還有 ${bad} 個字要修正，修好才能產生種子碼。</p>` : ""}
-      <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn small" id="stMake" ${bad ? "disabled" : ""}>產生種子碼</button><button class="btn small" id="stMine" ${bad ? "disabled" : ""}>放進我的種子袋</button></div>
+      <h3>4. 產生短碼</h3>
+      <label for="stName">這包的名稱（朋友領取時會看到，例如「小明的生活單字 12 月」）<input class="field" id="stName" maxlength="30"></label>
+      <label for="stNote">給誰（只有你看得到）<input class="field" id="stNote" maxlength="30"></label>
+      <label for="stMax">可以領幾次（空白＝不限）<input class="field" id="stMax" type="number" min="1" max="999" inputmode="numeric" style="width:8em"></label>
+      ${bad ? `<p class="note no">還有 ${bad} 個字要修正，修好才能產生短碼。</p>` : ""}
+      <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn small gold" id="stUp" ${bad ? "disabled" : ""}>上傳並產生短碼</button><button class="btn small" id="stMine" ${bad ? "disabled" : ""}>放進我的種子袋</button></div>
+      <p class="note">不想上傳的話，也可以 <button class="linkbtn" id="stMake" ${bad ? "disabled" : ""}>產生長種子碼</button>（整包單字都在碼裡，很長）。</p>
       <div id="stOut"></div>
     </section>`;
     app.querySelectorAll("[data-r]").forEach(inp => inp.onchange = () => { stationRows[+inp.dataset.r][+inp.dataset.c] = inp.value.trim(); const y = window.scrollY; drawTable(); window.scrollTo(0, y) });
@@ -1792,6 +1833,16 @@ function renderStation() {
       const code = makeSeedCode(rows(), $("stName").value.trim());
       $("stOut").innerHTML = `<p class="note">把這段種子碼傳給朋友，請他到「設定 → 🌱 種子 → 有種子碼嗎？」貼上。</p><textarea readonly id="stCode">${esc(code)}</textarea><button class="btn small" id="stCopy">複製種子碼</button>`;
       $("stCopy").onclick = async () => { try { await navigator.clipboard.writeText(code); toast("種子碼複製好了") } catch (e) { $("stCode").select() } };
+    };
+    const up = $("stUp"); if (up) up.onclick = async () => {
+      const name = $("stName").value.trim(); if (!name) { toast("先幫這包取個名稱，朋友領取時會看到"); $("stName").focus(); return }
+      const max = parseInt($("stMax").value, 10);
+      up.disabled = true; $("stOut").innerHTML = `<p class="note">上傳中⋯</p>`;
+      try {
+        const code = await seedRpc("create_seed_pack", { p_name: name, p_note: $("stNote").value.trim(), p_words: rows(), p_max_uses: max > 0 ? max : null });
+        $("stOut").innerHTML = `<div class="peek"><span class="note">短碼做好了！傳給朋友，請他到「設定 → 🌱 種子」輸入：</span><b class="code" lang="en">${esc(code)}</b><button class="btn small" id="stCopy">複製短碼</button></div>`;
+        $("stCopy").onclick = async () => { try { await navigator.clipboard.writeText(code); toast("短碼複製好了") } catch (e) { toast(code, 4000) } };
+      } catch (err) { $("stOut").innerHTML = `<p class="note no">${esc(seedPackError(err))}</p>`; up.disabled = false }
     };
     const mine = $("stMine"); if (mine) mine.onclick = () => { const n = addSeeds(parseSeedCode(makeSeedCode(rows(), ""))); toast(n ? `${n} 顆種子放進你的種子袋了` : "這些種子你的種子袋都已經有了", 2600) };
   };
@@ -2131,11 +2182,13 @@ function renderSettings() {
   <section class="sect">
     <h3>🌱 種子（自己手抄的生字）</h3>
     ${gardenEmpty() ? `<details class="help"><summary>有種子碼嗎？</summary>` : ""}
-    <label for="seedCode">貼上種子碼
-      <textarea id="seedCode" placeholder="B612SEED1:⋯⋯"></textarea></label>
-    <button class="btn small" id="doSeed">放進種子袋</button>
+    <label for="seedCode">輸入短碼，或貼上種子碼
+      <textarea id="seedCode" placeholder="ROSE-7K2Q，或 B612SEED1:⋯⋯"></textarea></label>
+    <button class="btn small" id="doSeed">看看這包種子</button>
+    <div id="seedPeek"></div>
     <p class="note" id="seedMsg">種子袋裡有 ${bagIds().length} 顆種子，花園裡有 ${growingIds().length} 株。種子跟著帳號走，只有你看得到。</p>
     ${gardenEmpty() ? `</details>` : ""}
+    <div id="stationEntry"></div>
   </section>
   ${SB.user ? "" : `<section class="sect">
     <h3>備份進度</h3>
@@ -2187,13 +2240,38 @@ function renderSettings() {
   $("rate").onchange = () => { save(); speak("negotiate") };
   $("test").onclick = () => speak("negotiate");
   $("sfx").onchange = e => { st.sfx = e.target.checked; save() };
-  $("doSeed").onclick = () => {
-    let list; try { list = parseSeedCode($("seedCode").value) } catch (err) { $("seedMsg").textContent = "這不是種子碼，請確認整段都有複製到（開頭是 B612SEED1:）。"; return }
+  // look first (name, how many words, the first few), then put them in the seed bag
+  const putSeeds = list => {
     const before = new Set((S.seeds || []).map(sd => sd.w.toLowerCase())), n = addSeeds(list), dup = list.filter(sd => before.has(sd.w.toLowerCase())).length;
     const known = list.filter(sd => { const c = CANON.get(sd.w.toLowerCase()), x = c && S.words[c]; return !before.has(sd.w.toLowerCase()) && x && x.seen && !x.g }).length;
-    $("seedCode").value = "";
-    $("seedMsg").textContent = `${n - known} 顆種子放進種子袋了${dup ? `（${dup} 顆本來就有）` : ""}${known ? `；${known} 個字已經在火山學過，不用再種` : ""}。到 B612 玫瑰旁邊的木牌，進花園播種。`;
+    $("seedCode").value = ""; $("seedPeek").innerHTML = "";
+    $("seedMsg").textContent = `${Math.max(0, n - known)} 顆種子放進種子袋了${dup ? `（${dup} 顆本來就有）` : ""}${known ? `；${known} 個字已經在火山學過，不用再種` : ""}。到 B612 玫瑰旁邊的木牌，進花園播種。`;
   };
+  const showPeek = (name, count, sample, onYes) => {
+    $("seedPeek").innerHTML = `<div class="peek"><b>${name ? `「${esc(name)}」` : "這包種子"}有 ${count} 個字</b><span class="note" lang="en">${esc(sample.join("、"))}${count > sample.length ? "⋯" : ""}</span>
+      <div class="row" style="justify-content:flex-start;gap:8px"><button class="btn small gold" id="peekYes">放進種子袋</button><button class="btn small" id="peekNo">取消</button></div></div>`;
+    $("peekNo").onclick = () => { $("seedPeek").innerHTML = "" };
+    $("peekYes").onclick = onYes;
+  };
+  $("doSeed").onclick = async () => {
+    const text = $("seedCode").value.trim(); if (!text) return;
+    if (isShortCode(text)) {
+      $("seedMsg").textContent = "找種子包中⋯";
+      try {
+        const p = await seedRpc("peek_seed_pack", { p_code: text });
+        $("seedMsg").textContent = "";
+        showPeek(p.name, p.count, p.sample || [], async () => {
+          $("peekYes").disabled = true;
+          try { const got = await seedRpc("claim_seed_pack", { p_code: text }); putSeeds(rowsToSeeds(got.words)) } catch (err) { $("seedMsg").textContent = seedPackError(err) }
+        });
+      } catch (err) { $("seedMsg").textContent = seedPackError(err) }
+      return;
+    }
+    let list, name = ""; try { list = parseSeedCode(text); name = (JSON.parse(decodeURIComponent(escape(atob(text.slice(SEED_TAG.length).replace(/\s+/g, ""))))).name || "") } catch (err) { $("seedMsg").textContent = "這不是短碼也不是種子碼。短碼長得像 ROSE-7K2Q；種子碼開頭是 B612SEED1:，要整段複製。"; return }
+    showPeek(name, list.length, list.slice(0, 8).map(sd => sd.w), () => putSeeds(list));
+  };
+  // only the author sees the converter button
+  isSeedAdmin().then(ok => { const el = document.getElementById("stationEntry"); if (ok && el && view === "settings") { el.innerHTML = `<button class="btn small" id="toStation" style="margin-top:8px">🧰 轉換站</button>`; document.getElementById("toStation").onclick = () => go("station") } });
   if (sbConfigured()) {
     if (SB.user) {
       $("snapShow").onclick = async () => {
