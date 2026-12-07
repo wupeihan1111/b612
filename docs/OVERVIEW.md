@@ -35,7 +35,7 @@
 | `css/style.css` | 樣式 |
 | `data/words.js` | Day 1、Day 2（作者的手寫筆記）＋電影單字 d0 |
 | `data/days03-10.js` | 主題單字 d3～d10（Claude 自己整理的，不是書上的） |
-| `data/book.js` | Hackers 書的 Day 3 起（b3～b10） |
+| `data/book.js` | Hackers 書的 Day 3 起（目前到 b20） |
 | `data/families.js` | 詞性家族題的資料 |
 | `audio/` | 背景音樂：`my-song.m4a`（〈小王子〉，作者作曲）、`b612-waltz*.m4a`（八音盒） |
 | `sw.js` | Service worker（離線快取） |
@@ -52,10 +52,10 @@
 每個字：`[英文, 詞性, 中文, 英文例句, 例句翻譯, 記憶小技巧或 null, 記憶句或 null]`
 記憶句：`{src:"片名", zh:"中文片名", q:"短台詞（可省略）", note:"為什麼跟這個字有關"}`
 
-### 新增 Hackers 單元的流程（Day 11 起）
+### 新增 Hackers 單元的流程（Day 21 起）
 1. 作者拍書的照片給你。
 2. 單字、詞性、中文照書；**例句、例句翻譯、記憶法一律自己寫，不能照抄書上的例句**。
-3. 加到 `data/book.js`，id 用 `b11`、`b12`⋯，title 用「Day 11 · 主題」。
+3. 加到 `data/book.js`，id 接著用 `b21`、`b22`⋯，title 用「Day 21 · 主題」（主題用書上 Day 標題下面的分類小字，例如「收益」「會計」）。
 4. 適合的字可以在 `data/families.js` 加詞性家族（目標字必須出現在它自己的例句裡）。
 5. 會自動排進「多益 Hackers」單字庫（玫瑰座），不用改程式。
 
