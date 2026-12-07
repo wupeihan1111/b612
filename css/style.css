@@ -233,3 +233,19 @@ button.chip{font:inherit;color:inherit;cursor:pointer;text-align:left}
 .memo .lab{font-size:12px;color:var(--gold)}
 .memo p{font-size:14px}
 .memo .stat-line{border-top:1px dashed var(--line);padding-top:6px;color:#ffe9a8;font-size:13px}
+/* 轉換站 */
+.st-sum{font-size:13px}
+.st-sum .ok,.st-row .ok{color:#7fd08a}.st-sum .wa,.st-row .wa{color:#ffd88a}.st-sum .no,.st-row .no,.note.no{color:#ff9a9a}
+.st-rows{display:flex;flex-direction:column;gap:8px}
+.st-row{background:var(--panel);border:2px solid var(--line);border-left:5px solid #7fd08a;padding:8px;display:flex;flex-direction:column;gap:4px;font-size:12px}
+.st-row.wa{border-left-color:#ffd88a}.st-row.no{border-left-color:#ff7a7a}
+.st-row .en{font-family:var(--font-word);font-size:16px}
+.st-row .nt{color:var(--muted)}
+.st-cells{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.st-cells label{font-size:11px;color:var(--muted)}
+.st-cells label:nth-child(n+3){grid-column:1/-1}
+.st-cells .field{font-size:13px;padding:4px 6px;margin-top:2px}
+#stCode{width:100%;min-height:70px;font-size:11px}
+.st-line{display:grid;grid-template-columns:auto auto auto 1fr auto;gap:8px;align-items:baseline;background:var(--panel);border:2px solid var(--line);border-left:5px solid #7fd08a;padding:6px 8px;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
+.st-line .ok{color:#7fd08a}.st-line .en{font-family:var(--font-word);font-size:15px}.st-line .pos{font-size:12px}.st-line .zh{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-rows{gap:6px}

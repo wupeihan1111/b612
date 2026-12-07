@@ -41,7 +41,7 @@
 | `sw.js` | Service worker（離線快取） |
 | `version.json` | 線上版本號，App 用它判斷要不要跳「有新版本」 |
 | `supabase/*.sql` | 資料庫設定（作者都已經在 Supabase 執行過） |
-| `tests/rules.html` | 自動測試，80 項 |
+| `tests/rules.html` | 自動測試，92 項 |
 | `tools/seedcode.py` | 把種子單字（JSON）轉成「種子碼」 |
 | `private/` | 作者個人的種子原始檔和種子碼，**不上傳 GitHub**（在 `.gitignore` 裡） |
 | `docs/RULES.md` | 規則說明（以這份為準） |
@@ -58,6 +58,11 @@
 3. 加到 `data/book.js`，id 用 `b11`、`b12`⋯，title 用「Day 11 · 主題」。
 4. 適合的字可以在 `data/families.js` 加詞性家族（目標字必須出現在它自己的例句裡）。
 5. 會自動排進「多益 Hackers」單字庫（玫瑰座），不用改程式。
+
+### 轉換站（12/7，第 ① 步）
+- 網址後面加 `#station`（例如 `https://wupeihan1111.github.io/b612/#station`），進到 B612 後就會打開轉換站；第 ② 步會改成設定頁裡只有作者看得到的按鈕。
+- 「複製提示詞」給朋友貼到自己的 AI → 把 AI 的回答貼回來按「檢查」→ 精簡清單：沒問題的字收成一行（點一下展開修改），有問題的字自動展開（✗ 要修正、⚠ 看一下、・資訊）→「產生種子碼」或「放進我的種子袋」。
+- 兩種放進來的方式：**貼上**（字不多）或**匯入檔案**（.csv .txt .json，字很多時請 AI 直接給 .csv）。讀得懂：一行一字用 `|` 分開、Markdown 表格、從網頁複製的表格（tab）、.csv（例句裡的逗號和引號不會被切斷）、JSON。程式在 `js/app.js` 的 `SEED_PROMPT`、`parseWordTable`、`checkSeedRow`。
 
 ### 新增種子（作者手抄的生字）的流程
 1. 作者拍手抄的照片給你。

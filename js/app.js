@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-02 · 星座修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-07 · 轉換站第一步";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -1021,7 +1021,7 @@ function render() {
   cancelAnimationFrame(anim); anim = null; anims.spin = 0;
   ensureToday();
   setTimeout(musicSync, 0);
-  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly, title: renderTitle, about: renderAbout, banks: renderBanks, sky: renderSky, garden: renderGarden, book: renderBook, cabinet: renderCabinet, welcome: renderWelcome, auth: renderAuth, reset: renderReset, setup: renderSetup, story: renderStory })[view]();
+  ({ home: renderHome, learn: renderLearn, quiz: renderQuiz, result: renderResult, cards: renderCards, settings: renderSettings, planets: renderPlanets, land: renderLand, fly: renderFly, title: renderTitle, about: renderAbout, banks: renderBanks, sky: renderSky, garden: renderGarden, book: renderBook, cabinet: renderCabinet, station: renderStation, welcome: renderWelcome, auth: renderAuth, reset: renderReset, setup: renderSetup, story: renderStory })[view]();
 }
 function skyStage() { return S.today.done.filter(Boolean).length }
 const anims = { water: null, dome: null, spin: 0, shelf: null };   // spin: the title screen turns the planet by itself
@@ -1081,7 +1081,12 @@ function v3List() {
   return due;
 }
 
+// The converter opens from the hidden address #station (until step 2 puts a button in Settings), both when the page
+// loads with it and when it is typed into an open page.
+function openStationFromHash() { if (location.hash !== "#station") return false; history.replaceState(null, "", location.pathname + location.search); go("station"); return true }
+window.addEventListener("hashchange", () => { if (!["title", "welcome", "auth", "reset", "setup", "story", "learn", "quiz"].includes(view)) openStationFromHash() });
 function renderHome() {
+  if (openStationFromHash()) return;
   const T = S.today, due = dueWords().length, st = streak(), nStars = stars(), total = ALL().length, anySeen = ALL().some(w => ws(w.id).seen);
   const garden = hasGarden(), thirsty = garden ? thirstyIds().length : 0;
   const allDone = T.done.every(Boolean);
@@ -1641,6 +1646,158 @@ function renderCabinet() {
   };
 }
 
+/* ---------- 轉換站（種子包）----------
+   Step 1 of the converter (12/7): a friend pastes SEED_PROMPT into their own AI with photos of their words; the AI
+   answers with one word per line. The author pastes that answer here, checks it in an editable table, and turns it
+   into a seed code (or puts it straight into their own seed bag). Short codes stored in Supabase come in step 2.
+   Nothing here reads or sends anyone's data. Opened from the hidden address #station until step 2 adds the button. */
+const SEED_PROMPT = `請幫我把附上的單字（照片或清單）整理成「B612 單字星球」的種子格式。
+
+規則：
+1. 一個單字一行，格式固定是：英文 | 詞性 | 中文 | 英文例句 | 例句的中文翻譯 | 記憶小技巧
+2. 英文：用原形（例如 applies 寫成 apply）；片語照原樣（例如 plug in）。
+3. 詞性只能用：n. v. adj. adv. prep. conj. phr.（兩種都有就寫 n./v.）
+4. 中文：用繁體中文，簡短，1～2 個意思就好；照片上有寫中文的話，以照片為準。
+5. 英文例句：請你自己寫一句，10～20 個字，最好是職場、生活或多益常見的情境，句子裡一定要出現這個單字。**不要照抄書上或網路上的例句。**
+6. 例句翻譯：繁體中文。
+7. 記憶小技巧：一句話（字根、聯想、常考搭配）；想不到就寫「無」。
+8. 只輸出單字那幾行，放在一個程式碼區塊裡；不要加標題、編號、表頭或其他說明。
+9. 單字很多（超過 30 個）時，請改成直接給我一個 .csv 檔案下載，欄位順序一樣（英文,詞性,中文,英文例句,例句翻譯,記憶小技巧），不要表頭。
+
+範例：
+apply | v. | 申請；應用 | She applied for a job at the airport. | 她應徵了機場的工作。 | apply for 申請～，多益很常考`;
+const POS_RE = /^(n|v|adj|adv|prep|conj|phr|pron|int)\.(\/(n|v|adj|adv|prep|conj|phr|pron|int)\.)*$/;
+const SEED_LIMITS = [40, 12, 60, 300, 200, 200];
+// Reads what an AI answered: lines split by | or tabs (a copied table), a markdown table, or a JSON array. Code fences,
+// header rows and table separator lines are skipped. Each row becomes [word, pos, zh, example, example zh, tip].
+function parseWordTable(text) {
+  text = String(text || "").trim();
+  if (/^\[/.test(text)) {
+    try {
+      const a = JSON.parse(text);
+      if (Array.isArray(a)) return a.map(r => Array.isArray(r) ? r : [r.w || r.word || r.english, r.pos, r.zh || r.chinese, r.ex || r.example, r.exZh || r.translation, r.tip]).map(r => [0, 1, 2, 3, 4, 5].map(i => String(r[i] == null ? "" : r[i]).trim()));
+    } catch (e) { }
+  }
+  const rows = [];
+  if (!/[|\t]/.test(text) && text.includes(",")) {   // a .csv file: commas between cells, "quoted" cells may hold commas
+    parseCsv(text).forEach(cells => {
+      cells = cells.map(c => c.trim()); if (cells.length < 2 || /^(英文|單字|word|english)$/i.test(cells[0])) return;
+      while (cells.length < 6) cells.push(""); const r = cells.slice(0, 6); if (/^(無|none|-|—)$/i.test(r[5])) r[5] = ""; rows.push(r);
+    });
+    return rows;
+  }
+  text.split(/\r?\n/).forEach(line => {
+    const l = line.trim();
+    if (!l || /^```/.test(l) || /^\|?\s*:?-{2,}/.test(l)) return;
+    let cells = l.includes("\t") ? l.split("\t") : l.split("|");
+    if (!l.includes("\t") && l.startsWith("|")) cells = cells.slice(1);
+    if (!l.includes("\t") && l.endsWith("|")) cells = cells.slice(0, -1);
+    cells = cells.map(c => c.trim().replace(/^\*\*(.*)\*\*$/, "$1"));
+    if (cells.length < 2) return;
+    if (/^(英文|單字|word|english)$/i.test(cells[0])) return;
+    while (cells.length < 6) cells.push("");
+    const r = cells.slice(0, 6); if (/^(無|none|-|—)$/i.test(r[5])) r[5] = "";
+    rows.push(r);
+  });
+  return rows;
+}
+function parseCsv(text) {
+  const out = []; let row = [], cell = "", q = false;
+  text = text.replace(/^\uFEFF/, "");
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++ } else if (ch === '"') q = false; else cell += ch; continue }
+    if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cell); cell = "" }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); cell = ""; if (row.some(c => c.trim())) out.push(row); row = [] }
+    else cell += ch;
+  }
+  row.push(cell); if (row.some(c => c.trim())) out.push(row);
+  return out;
+}
+// Checks one row. errors must be fixed before a code is made; warnings are worth a look; notes are just information.
+function checkSeedRow(r, rows, i) {
+  const out = { errors: [], warns: [], notes: [] }, [w, pos, zh, ex, exZh] = r, k = w.toLowerCase();
+  if (!w) out.errors.push("缺英文");
+  else if (!/^[A-Za-z][A-Za-z '.\-]*$/.test(w)) out.errors.push("英文只能有字母、空格、連字號");
+  if (!zh) out.errors.push("缺中文");
+  r.forEach((c, j) => { if (c.length > SEED_LIMITS[j]) out.errors.push(`${["英文", "詞性", "中文", "例句", "翻譯", "記憶法"][j]}太長（最多 ${SEED_LIMITS[j]} 字）`) });
+  if (w && rows.findIndex(x => x[0].toLowerCase() === k) < i) out.errors.push("表格裡重複了");
+  if (pos && !POS_RE.test(pos)) out.warns.push("詞性寫法不太一樣（n. v. adj. adv. prep. conj. phr.）");
+  if (!pos) out.warns.push("缺詞性");
+  if (!ex) out.warns.push("沒有例句：就不會出克漏字題");
+  else if (w && !ex.toLowerCase().includes(k.slice(0, Math.max(3, Math.min(k.length, k.length - 2))))) out.warns.push("例句裡好像沒有這個字");
+  if (ex && !exZh) out.warns.push("例句沒有翻譯");
+  if (w && CANON.has(k)) out.notes.push("書裡也有這個字，進度會共用");
+  if (w && (S.seeds || []).some(sd => sd.w.toLowerCase() === k)) out.notes.push("你的種子袋已經有了");
+  return out;
+}
+function makeSeedCode(rows, name) { return SEED_TAG + btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, name: name || "", seeds: rows })))) }
+let stationRows = [], stationOpen = new Set();   // rows opened by hand (rows with problems always open)
+function renderStation() {
+  app.innerHTML = `
+  <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到 B612">✕</button><h2 style="font-size:18px">🧰 轉換站 <span class="note">種子包</span></h2></div>
+  <section class="sect">
+    <h3>1. 給朋友的提示詞</h3>
+    <p class="note">朋友把這段提示詞貼到自己的 AI（ChatGPT、Gemini、Claude 免費版都可以），附上單字的照片或清單，再把 AI 的回答傳給你。</p>
+    <button class="btn small" id="copyPrompt">複製提示詞</button>
+  </section>
+  <section class="sect">
+    <h3>2. 貼上 AI 的回答</h3>
+    <textarea id="stIn" placeholder="apply | v. | 申請；應用 | She applied for a job at the airport. | 她應徵了機場的工作。 | apply for 申請～"></textarea>
+    <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn small" id="stCheck">檢查</button>
+      <label class="btn small" for="stFile" style="cursor:pointer">或匯入檔案（.csv .txt .json）</label><input type="file" id="stFile" accept=".csv,.txt,.tsv,.json,.md,text/plain,text/csv,application/json" hidden></div>
+    <p class="note">字不多就貼上；字很多時，請朋友的 AI 直接給一個 .csv 檔，用匯入的比較不會漏行。</p>
+  </section>
+  <div id="stTable"></div>`;
+  const $ = id => document.getElementById(id);
+  $("back").onclick = () => go("home");
+  $("copyPrompt").onclick = async () => { try { await navigator.clipboard.writeText(SEED_PROMPT); toast("提示詞複製好了") } catch (e) { toast("沒辦法自動複製，請長按選取") } };
+  $("stFile").onchange = async e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    if (f.size > 2 * 1024 * 1024) { toast("檔案太大了（最多 2MB）"); return }
+    try { $("stIn").value = await f.text(); $("stCheck").click(); toast(`讀了檔案：${f.name}`, 1800) } catch (err) { toast("這個檔案讀不出來，請確認是 .csv 或 .txt") }
+    e.target.value = "";
+  };
+  $("stCheck").onclick = () => { stationRows = parseWordTable($("stIn").value); stationOpen = new Set(); if (!stationRows.length) { toast("沒有讀到單字，請確認是 AI 回答的那幾行"); return } drawTable() };
+  const drawTable = () => {
+    const checks = stationRows.map((r, i) => checkSeedRow(r, stationRows, i));
+    const bad = checks.filter(c => c.errors.length).length, warn = checks.filter(c => !c.errors.length && c.warns.length).length;
+    const labels = ["英文", "詞性", "中文", "例句", "翻譯", "記憶法"];
+    $("stTable").innerHTML = `<section class="sect">
+      <h3>3. 檢查結果</h3>
+      <p class="st-sum">${stationRows.length} 個字：<b class="ok">✓ ${stationRows.length - bad - warn} 個沒問題</b>　<b class="wa">⚠ ${warn} 個看一下</b>　<b class="no">✗ ${bad} 個要修正</b></p>
+      <p class="note">沒問題的字收成一行，點一下可以展開修改；有問題的字會自動展開。</p>
+      <div class="st-rows">${stationRows.map((r, i) => { const c = checks[i], cls = c.errors.length ? "no" : c.warns.length ? "wa" : "ok", open = cls !== "ok" || stationOpen.has(r);
+        if (!open) return `<button class="st-line" data-open="${i}"><span class="ok">✓</span><b class="en">${esc(r[0])}</b><span class="pos">${esc(r[1])}</span><span class="zh">${esc(r[2])}</span><span class="note">▾</span></button>`;
+        return `
+        <div class="st-row ${cls}"><div class="row"><b class="en">${i + 1}. ${esc(r[0]) || "（沒有英文）"}</b><span class="row" style="gap:10px">${cls === "ok" ? `<button class="linkbtn" data-close="${i}">收起</button>` : ""}<button class="linkbtn" data-del="${i}">刪掉</button></span></div>
+          ${[...c.errors.map(m => `<span class="no">✗ ${esc(m)}</span>`), ...c.warns.map(m => `<span class="wa">⚠ ${esc(m)}</span>`), ...c.notes.map(m => `<span class="nt">・${esc(m)}</span>`)].join("")}
+          <div class="st-cells">${r.map((v, j) => `<label>${labels[j]}<input class="field" data-r="${i}" data-c="${j}" value="${esc(v)}"></label>`).join("")}</div>
+        </div>` }).join("")}</div>
+    </section>
+    <section class="sect">
+      <h3>4. 產生種子碼</h3>
+      <label for="stName">這包的名稱（例如「小明的生活單字 12 月」）<input class="field" id="stName" maxlength="30"></label>
+      ${bad ? `<p class="note no">還有 ${bad} 個字要修正，修好才能產生種子碼。</p>` : ""}
+      <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn small" id="stMake" ${bad ? "disabled" : ""}>產生種子碼</button><button class="btn small" id="stMine" ${bad ? "disabled" : ""}>放進我的種子袋</button></div>
+      <div id="stOut"></div>
+    </section>`;
+    app.querySelectorAll("[data-r]").forEach(inp => inp.onchange = () => { stationRows[+inp.dataset.r][+inp.dataset.c] = inp.value.trim(); const y = window.scrollY; drawTable(); window.scrollTo(0, y) });
+    app.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { stationOpen.add(stationRows[+b.dataset.open]); const y = window.scrollY; drawTable(); window.scrollTo(0, y) });
+    app.querySelectorAll("[data-close]").forEach(b => b.onclick = () => { stationOpen.delete(stationRows[+b.dataset.close]); const y = window.scrollY; drawTable(); window.scrollTo(0, y) });
+    app.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { stationRows.splice(+b.dataset.del, 1); const y = window.scrollY; drawTable(); window.scrollTo(0, y) });
+    const rows = () => stationRows.map(r => r.map((v, j) => j === 5 && !v ? null : v));
+    const mk = $("stMake"); if (mk) mk.onclick = () => {
+      const code = makeSeedCode(rows(), $("stName").value.trim());
+      $("stOut").innerHTML = `<p class="note">把這段種子碼傳給朋友，請他到「設定 → 🌱 種子 → 有種子碼嗎？」貼上。</p><textarea readonly id="stCode">${esc(code)}</textarea><button class="btn small" id="stCopy">複製種子碼</button>`;
+      $("stCopy").onclick = async () => { try { await navigator.clipboard.writeText(code); toast("種子碼複製好了") } catch (e) { $("stCode").select() } };
+    };
+    const mine = $("stMine"); if (mine) mine.onclick = () => { const n = addSeeds(parseSeedCode(makeSeedCode(rows(), ""))); toast(n ? `${n} 顆種子放進你的種子袋了` : "這些種子你的種子袋都已經有了", 2600) };
+  };
+  if (stationRows.length) drawTable();
+}
+
 /* ---------- 星空圖鑑 ---------- */
 function renderCards() {
   const filters = [["all", "全部"], ["taming", "馴養中"], ["baobab", "猴麵包樹"], ["stubborn", "頑固"], ["star", "已點亮"], ["new", "還沒遇見"]];
@@ -1980,13 +2137,6 @@ function renderSettings() {
     <p class="note" id="seedMsg">種子袋裡有 ${bagIds().length} 顆種子，花園裡有 ${growingIds().length} 株。種子跟著帳號走，只有你看得到。</p>
     ${gardenEmpty() ? `</details>` : ""}
   </section>
-  <section class="sect">
-    <h3>加入自己的單字</h3>
-    <label for="imp">一行一個：英文 | 詞性 | 中文
-      <textarea id="imp" placeholder="itinerary | n. | 行程表&#10;reimburse | v. | 報銷；償還"></textarea></label>
-    <button class="btn small" id="doImp">加入單字</button>
-    <p class="note" id="impMsg">目前自己加的單字：${(S.custom || []).length} 個</p>
-  </section>
   ${SB.user ? "" : `<section class="sect">
     <h3>備份進度</h3>
     <p class="note">進度存在這支手機的瀏覽器裡。換手機或怕被清掉時，先複製備份碼存到備忘錄，之後貼回來就能還原。</p>
@@ -2043,17 +2193,6 @@ function renderSettings() {
     const known = list.filter(sd => { const c = CANON.get(sd.w.toLowerCase()), x = c && S.words[c]; return !before.has(sd.w.toLowerCase()) && x && x.seen && !x.g }).length;
     $("seedCode").value = "";
     $("seedMsg").textContent = `${n - known} 顆種子放進種子袋了${dup ? `（${dup} 顆本來就有）` : ""}${known ? `；${known} 個字已經在火山學過，不用再種` : ""}。到 B612 玫瑰旁邊的木牌，進花園播種。`;
-  };
-  $("doImp").onclick = () => {
-    const lines = $("imp").value.split(/\n/).map(l => l.trim()).filter(Boolean); let n = 0;
-    S.custom = S.custom || [];
-    lines.forEach(l => {
-      const p = l.split(/\s*[|｜,，\t]\s*/); if (p.length < 2) return;
-      const w = p[0], pos = p.length >= 3 ? p[1] : "", zh = p.length >= 3 ? p.slice(2).join("，") : p[1];
-      if (!w || !zh || ALL().some(x => x.w.toLowerCase() === w.toLowerCase())) return;
-      S.custom.push({ id: "c" + Date.now().toString(36) + n, deck: "custom", w, pos, zh, ex: "", exZh: "", tip: null, hook: null }); n++;
-    });
-    save(); byIdCache.clear(); $("imp").value = ""; $("impMsg").textContent = `加入了 ${n} 個新單字，會排進之後的活火山。目前自己加的單字：${S.custom.length} 個`;
   };
   if (sbConfigured()) {
     if (SB.user) {
