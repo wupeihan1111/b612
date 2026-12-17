@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-18 · Day 30 版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-18 · 櫃子修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -1673,7 +1673,12 @@ function renderCabinet() {
   };
   document.getElementById("back").onclick = () => {
     if (leaving) { cabSel = -1; go("home"); return }   // a second tap skips the slow closing
-    leaving = true; setDoors(0); setTimeout(() => { if (view === "cabinet") { cabSel = -1; go("home") } }, DUR + 100);
+    leaving = true;
+    // doors already shut: leave at once. Already closing: let that finish, without a second chime. Open: close them.
+    if (to === 0 && doorP() < 0.02) { cabSel = -1; go("home"); return }
+    let wait = DUR;
+    if (to === 0) wait = Math.max(0, DUR - (performance.now() - t0)); else setDoors(0);
+    setTimeout(() => { if (view === "cabinet") { cabSel = -1; go("home") } }, wait + 100);
   };
 }
 
