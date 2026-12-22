@@ -80,7 +80,7 @@ button{touch-action:manipulation}
 .bar span{position:absolute;inset:0 auto 0 0;background:var(--gold);transition:width .25s steps(6)}
 .combo{font-family:var(--font-en);color:var(--gold);font-size:13px;min-width:3.5em;text-align:right}
 .card{background:var(--panel);border:3px solid var(--line);box-shadow:0 4px 0 var(--line);padding:18px 16px;display:flex;flex-direction:column;gap:10px;min-width:0;position:relative}
-.word{font-family:var(--font-word);font-size:clamp(30px,10vw,42px);font-weight:800;line-height:1.1;word-break:break-word;color:var(--ink);background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.word{font-family:var(--font-word);font-size:clamp(30px,10vw,42px);font-weight:800;line-height:1.1;min-width:0;color:var(--ink);background:none;border:0;padding:0;text-align:left;cursor:pointer}
 .pos{font-family:var(--font-en);color:var(--gold);font-size:14px}
 .zh{font-size:21px}
 .ex{font-family:var(--font-word);font-weight:600;font-size:16px;color:#dcd6f0}
@@ -95,6 +95,9 @@ button{touch-action:manipulation}
 .choices{display:flex;flex-direction:column;gap:10px}
 .choices .btn{font-size:17px;padding:14px}
 .choices .btn.en{font-family:var(--font-word);font-weight:700;font-size:19px}
+.choices.done .btn[disabled]{opacity:.8}
+.choices .also{display:block;margin-top:4px;font-family:var(--font-zh);font-weight:400;font-size:14px;opacity:.95}
+.choices .also b{font-family:var(--font-word);font-weight:700;font-size:15px}
 .btn.right{background:#2c6b44;color:#fff}
 .btn.wrong{background:#7a2f3e;color:#fff}
 .tip{border-top:2px dashed #3f4a85;padding-top:10px;font-size:14px;display:flex;flex-direction:column;gap:4px}
@@ -138,6 +141,7 @@ textarea{min-height:110px;font-family:var(--font-en);font-size:14px;resize:verti
 .exrow{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
 .exrow .ex{flex:1;min-width:0}
 .speak.sm{width:auto;height:auto;padding:4px 8px;gap:4px;display:inline-flex;align-items:center;font-size:12px;color:var(--gold);box-shadow:0 2px 0 var(--line)}
+.speak.sm.on{color:#2a1d08}
 .speak.sm svg{width:14px;height:13px}
 .dialog{font:inherit;color:var(--ink);text-align:left;cursor:pointer;min-height:110px;font-size:16px}
 .dialog .lab,.gift .lab{font-size:12px;color:var(--gold);letter-spacing:.08em}

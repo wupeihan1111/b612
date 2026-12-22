@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-22 · 猴麵包樹版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-22 · 好好發音版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -473,6 +473,18 @@ function currentDeck() {
   return units[0] ? units[0].title : "我的單字";
 }
 
+/* A long word shrinks until it fits on one line; phrases may still wrap at their spaces. */
+function fitWords(root = app) {
+  root.querySelectorAll(".word").forEach(el => {
+    el.style.whiteSpace = /\s/.test(el.textContent.trim()) ? "normal" : "nowrap";
+    if (el.dataset.fs == null) el.dataset.fs = el.style.fontSize;
+    el.style.fontSize = el.dataset.fs;
+    for (let px = parseFloat(getComputedStyle(el).fontSize); el.scrollWidth > el.clientWidth && px > 14; px--) el.style.fontSize = px - 1 + "px";
+  });
+}
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => fitWords());
+window.addEventListener("resize", () => fitWords());
+
 /* ---------- 發音 ---------- */
 let voices = [];
 function loadVoices() { try { voices = speechSynthesis.getVoices().filter(v => /^en[-_]/i.test(v.lang)) } catch (e) { voices = [] } }
@@ -483,25 +495,58 @@ function pickVoice() {
   for (const p of pref) { const v = voices.find(v => v.name.includes(p) && /en[-_](US|GB|AU)/i.test(v.lang)); if (v) return v }
   return voices.find(v => /en[-_]US/i.test(v.lang) && v.localService) || voices.find(v => /en[-_]US/i.test(v.lang)) || voices[0] || null;
 }
-let speakTimer = null, speakBtn = null, warnedNoVoice = false;
+let speakTimer = null, warnedNoVoice = false;
 function markSpeaking(on) { document.querySelectorAll(".speak").forEach(b => b.classList.toggle("on", on)); musicDuck(on) }
-const SAY_AS = { resume: "résumé" };   // words whose plain spelling the voice reads as a different word
-function speak(text, rateMul = 1) {
-  text = SAY_AS[text] || text;
+/* The browser cannot be told how to pronounce a word, only what to read. Every word was compared with the CMU
+   dictionary using the Samantha voice (12/22); these are the ones it reads wrongly for the meaning taught here
+   ("record" n. as the verb, "live" adj. as the verb...), each with a spelling that it reads correctly.
+   Key: word|part of speech. SAY_ALL is safe for every voice; SAY_SAMANTHA was only checked with that voice. */
+const SAY_ALL = { "resume|n": "résumé", "lax|adj": "lacks" };   // some voices spell out L-A-X, the airport
+const SAY_SAMANTHA = {
+  "affect|v": "afect", "live|adj": "lyve", "record|n": "reckord", "permit|v": "per-mit", "affix|v": "afix", "discharge|v": "dis-charge",
+  "object|v": "objekt", "attribute|v": "atribbewt", "exploit|v": "exployt", "insert|v": "in-sert", "transfer|v": "transfur",
+  "delegate|v": "delegait", "associate|v": "asoaseeate", "separate|v": "separait", "duplicate|n": "dewplakit", "decrease|v": "de-crease",
+  "refund|n": "ree fund", "present|v": "pre-zent", "transport|v": "transporrt"
+};
+// the same for example sentences, where the voice usually gets it right from context
+const SAY_IN_EX = [["close the store", "cloze the store"], ["a duplicate of", "a dewplakit of"], ["Insert your", "In-sert your"],
+  ["Affix a", "Afix a"], ["present your", "pre-zent your"], ["full refund", "full ree fund"], ["separate the paper", "separait the paper"]];
+function sayAs(text, w) {
+  const sam = /Samantha/.test((pickVoice() || {}).name || "");
+  if (w) { const k = text.toLowerCase() + "|" + String(w.pos || "").split(/[.\/\s]/)[0]; return SAY_ALL[k] || (sam && SAY_SAMANTHA[k]) || text }
+  return sam ? SAY_IN_EX.reduce((t, [a, b]) => t.replace(a, b), text) : text;
+}
+/* spk is what is being read now. Some phones never report the end (or have no voice), so a timer clears it. */
+let spk = null, spkCancelled = 0;
+function speechOver(me) { if (spk !== me) return; clearTimeout(me.guard); spk = null; markSpeaking(false); }
+function stopSpeech() {
+  clearTimeout(speakTimer);
+  if (!spk) return;
+  clearTimeout(spk.guard); spk = null; markSpeaking(false); spkCancelled = Date.now();
+  try { window.speechSynthesis.cancel() } catch (e) { }
+}
+function speak(text, rateMul = 1, w = null) {
   const synth = window.speechSynthesis;
   if (!synth) { if (!warnedNoVoice) { warnedNoVoice = true; toast("這個瀏覽器不支援發音，建議用 Safari 或 Chrome 打開。") } return }
   try {
     if (!voices.length) loadVoices();
-    const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; const v = pickVoice(); if (v) u.voice = v; u.rate = S.settings.rate * rateMul; u.volume = 1;
-    u.onstart = () => markSpeaking(true);
-    u.onend = () => markSpeaking(false);
-    u.onerror = e => { markSpeaking(false); if (e.error === "not-allowed") toast("點一下喇叭就能聽發音。") };
+    const u = new SpeechSynthesisUtterance(sayAs(text, w)), v = pickVoice(), rate = S.settings.rate * rateMul; u.lang = "en-US"; if (v) u.voice = v; u.rate = rate; u.volume = 1;
+    if (spk) clearTimeout(spk.guard);
+    const me = spk = { text, u };
+    const guard = ms => { clearTimeout(me.guard); me.guard = setTimeout(() => speechOver(me), ms) };
+    u.onstart = () => { if (spk !== me) return; markSpeaking(true); guard(1500 + text.length * 120 / rate) };
+    u.onend = () => speechOver(me);
+    u.onerror = e => { if (spk === me && e.error === "not-allowed") toast("點一下喇叭就能聽發音。"); speechOver(me) };
+    guard(2000);
     clearTimeout(speakTimer);
     // Chrome and Safari drop an utterance queued right after cancel(), so cancel only when something is playing, then wait a beat.
-    if (synth.speaking || synth.pending) { synth.cancel(); speakTimer = setTimeout(() => { synth.resume(); synth.speak(u) }, 120) }
+    const busy = synth.speaking || synth.pending; if (busy) { synth.cancel(); spkCancelled = Date.now() }
+    if (Date.now() - spkCancelled < 120) speakTimer = setTimeout(() => { synth.resume(); synth.speak(u) }, 120);
     else { synth.resume(); synth.speak(u) }
-  } catch (e) { }
+  } catch (e) { if (spk) speechOver(spk) }
 }
+function sayWord(w) { speak(w.w, 1, w) }
+function sayWordOnce(w) { if (!spk || spk.text !== w.w) sayWord(w) }   // already being read: let it finish instead of starting over
 // iOS only allows speech after a tap: unlock it silently on the first touch.
 let unlocked = false;
 document.addEventListener("pointerdown", () => {
@@ -1041,13 +1086,13 @@ function bindWalk(cv, bubble) {
       let best = null, bd = 6;
       STAR_HIT.forEach(h => { const d = Math.hypot(h.x - tx, h.y - ty); if (d < bd) { bd = d; best = h } });
       if (best && byId(best.id)) {
-        const w = byId(best.id); bubble.textContent = "⭐ " + w.w + "　" + w.zh; bubble.hidden = false; speak(w.w);
+        const w = byId(best.id); bubble.textContent = "⭐ " + w.w + "　" + w.zh; bubble.hidden = false; sayWord(w);
         clearTimeout(princeTalk.t); princeTalk.t = setTimeout(() => bubble.hidden = true, 2600); return;
       }
       // a tap on the Milky Way picks one of the older stars at random
       if (GALAXY.ids.length && Math.abs(ty - galaxyY(tx)) < 6 && Math.hypot(tx - PX, ty - PY) > PR + 2) {
         const w = byId(GALAXY.ids[Math.floor(Math.random() * GALAXY.ids.length)]);
-        if (w) { bubble.textContent = `🌌 銀河裡有 ${GALAXY.ids.length} 顆星，這顆是 ${w.w}　${w.zh}`; bubble.hidden = false; speak(w.w); clearTimeout(princeTalk.t); princeTalk.t = setTimeout(() => bubble.hidden = true, 3200); return }
+        if (w) { bubble.textContent = `🌌 銀河裡有 ${GALAXY.ids.length} 顆星，這顆是 ${w.w}　${w.zh}`; bubble.hidden = false; sayWord(w); clearTimeout(princeTalk.t); princeTalk.t = setTimeout(() => bubble.hidden = true, 3200); return }
       }
       // the glass cabinet holds the souvenirs
       if (view === "home") { const [cx, cy] = polar(PR + 4, PLACES.cabinet + walker.phi); if (Math.hypot(tx - cx, ty - cy) < 7 && Math.cos(PLACES.cabinet + walker.phi) > -0.2) { go("cabinet"); return } }
@@ -1293,6 +1338,7 @@ function startSession(kind) {
 }
 // leaving a garden session goes back to the garden; leaving a volcano goes back to B612
 function quitSession() {
+  stopSpeech();
   if (SES && SES.kind < 3 && Object.values(SES.mode)[0] !== "new" && SES.order.length && !reviewLeft(SES.kind)) { finishSession(); return }   // only re-asks were left
   const back = SES && SES.kind >= 5 ? "garden" : "home"; SES = null; go(back);
 }
@@ -1318,15 +1364,16 @@ function renderLearn() {
     ${w.tip ? `<div class="tip"><span class="lab">記憶小技巧</span>${esc(w.tip)}</div>` : ""}
   </article>
   <button class="btn gold center" id="next">${SES.li < chunk.length - 1 ? "認識了，下一個" : SES.kind === 5 ? "認識了，種下去" : "認識了，開始清火山"}</button>`;
-  document.getElementById("say").onclick = () => speak(w.w);
-  document.getElementById("w").onclick = () => speak(w.w);
+  document.getElementById("say").onclick = () => sayWord(w);
+  document.getElementById("w").onclick = () => sayWord(w);
   bindEx(app);
   document.getElementById("quit").onclick = quitSession;
   document.getElementById("next").onclick = () => {
     if (SES.li < chunk.length - 1) { SES.li++; renderLearn() }
     else { SES.q = shuffle(chunk); nextQ() }
   };
-  speak(w.w);
+  fitWords();
+  sayWord(w);
 }
 /* Cloze and word-family questions use the word's own example sentence with the word blanked out.
    They only appear in reviews: first meet a word, then learn to use it. */
@@ -1342,6 +1389,35 @@ function clozeFor(w) {
   if (/^n\./.test(w.pos)) { const p = blankIn(w.ex, plural(w.w)); if (p) return { blank: p, form: plural } }
   return null;
 }
+/* Two answers that mean nearly the same thing make a question unfair, so such words never share a question:
+   the same Chinese characters in both meanings, a group in ZH_NEAR, or a close pair in data/similar.js. */
+const ZH_NEAR = ["可能 也許 預期 大概 潛在 未來", "重要 主要 關鍵 必要 首要 不可或缺 核心", "增加 上升 成長 提高 增強 擴大 擴張 擴充 提升", "減少 降低 下降 縮減 削減 衰退 減輕 緩和 緩解",
+  "立刻 立即 馬上 迅速 快速 即時 很快 趕快", "員工 職員 人員 同事 工作人員 人事", "主管 經理 老闆 上司 監督 管理 負責人 董事 高層", "顧客 客戶 客人 消費者 買家", "開始 啟動 著手 發起 創立 設立 成立 建立 創辦",
+  "結束 終止 完成 停止 中止 取消 終結", "費用 花費 支出 成本 開銷 價格 收費 票價 車資 款項", "收入 薪水 薪資 工資 收益 利潤 營收 獲利 所得", "合約 契約 協議 協定", "檢查 檢驗 審查 視察 調查 檢視 查看 評估 評價 審核",
+  "展示 顯示 呈現 示範 證明 表明 說明 解釋 展覽", "幫助 協助 援助 支援 支持 輔助", "足夠 充足 充分 大量 豐富 充裕 許多 相當多", "很大 相當 可觀 顯著 明顯 重大 大幅 巨大 引人注目", "便宜 平價 負擔得起 經濟實惠 節省 節約", "昂貴 貴的 高價",
+  "同意 批准 許可 允許 准許 核准 認可 贊成 授權", "拒絕 否決 回絕 婉拒 駁回 反對", "通知 告知 宣布 公告 公布 發表", "要求 請求 需要 需求 必須", "申請 應徵 報名 登記 註冊 求職", "雇用 聘用 錄用 任命 指派 招募 指定 分配 分派 委派",
+  "修理 維修 修復 整修 翻新 修繕 保養 維護 改建", "損壞 損害 毀損 故障 破壞 傷害 有瑕疵 缺陷", "延期 延後 延誤 延遲 推遲 耽擱 延長", "參加 參與 出席 加入 與會", "會議 大會 研討會 集會 座談會", "目標 目的 宗旨 意圖 打算",
+  "通常 一般 往往 經常 時常 頻繁 定期 規律", "幾乎 將近 大約 接近 差不多", "分開 個別 各自 單獨", "準確 精確 正確 確切 明確", "仔細 小心 謹慎 慎重 徹底 周到", "優秀 傑出 出色 卓越 優異 非凡", "熟練 擅長 精通 專業 有造詣 專家 老練",
+  "替換 取代 代替 更換 交換 替代", "獲得 得到 取得 贏得 收到 領取", "保證 確保 擔保 保固 保險", "運送 運輸 配送 寄送 貨運 遞送 交付 出貨", "包裹 行李 包裝", "住宿 住處 居民 住所 居住", "旅行 旅程 行程 遊覽 觀光 短程旅行", "遵守 遵循 遵從 服從 依照",
+  "處理 應付 解決 對付", "有效 有用 有效率 效率", "改善 改進 改良 增進 升級", "改變 變更 修改 修正 修訂 更改 調整 轉換", "適合 合適 適當 恰當 適宜", "滿意 滿足 滿足感 高興 開心", "建議 提議 推薦 忠告 勸告 提案", "預測 預料 預期 預見 期待 預計",
+  "暫時 臨時 短暫 暫定", "永久 持久 長期 耐用", "有名 著名 知名 聲譽 名聲", "災害 污染 環境 生態", "投資 股票 基金 資金 資產", "貸款 借款 債務 抵押 借", "折扣 優惠 特價 降價 折價", "庫存 存貨 貨物 商品 產品 貨品", "工廠 製造 生產 組裝 廠商",
+  "附上 附加 貼上 隨信附", "合作 協力 共同 協同", "競爭 對手 比賽", "責任 義務 職責 負責", "資格 合格 有資格 證書 證照 執照", "缺乏 不足 短缺 缺少 欠缺", "剩餘 剩下 其餘 過剩 過多 多餘 超過", "複雜 精密 精緻", "簡短 簡潔 扼要 簡略"].map(g => g.split(" "));
+const ZH_WEAK = new Set(["的人", "某人", "某物", "使人", "人的", "有人", "事物", "一個", "進行", "東西", "事情", "地的"]);
+const zhKeyCache = new Map();
+function zhKeys(zh) {
+  if (zhKeyCache.has(zh)) return zhKeyCache.get(zh);
+  const plain = zh.replace(/（[^）]*）/g, "；"), parts = plain.split(/[^\u4e00-\u9fff]+/).map(p => p.replace(/[的地]$/, "")).filter(Boolean), keys = new Set();
+  parts.forEach(p => { if (p.length === 1) keys.add(p); for (let i = 0; i + 1 < p.length; i++) { const b = p.slice(i, i + 2); if (!ZH_WEAK.has(b)) keys.add(b) } });
+  ZH_NEAR.forEach((g, i) => { if (g.some(t => plain.includes(t))) keys.add("#" + i) });
+  zhKeyCache.set(zh, keys); return keys;
+}
+const SIMILAR = new Set(Object.entries(window.B612_SIMILAR || {}).flatMap(([a, bs]) => bs.split(" ").map(b => a + "|" + b)));
+function tooClose(a, b) {
+  const x = a.w.toLowerCase(), y = b.w.toLowerCase();
+  if (SIMILAR.has(x + "|" + y) || SIMILAR.has(y + "|" + x)) return true;
+  const ka = zhKeys(a.zh), kb = zhKeys(b.zh);
+  return [...ka].some(k => kb.has(k));
+}
 function makeQ(id) {
   const w = byId(id), mode = SES.mode[id];
   let types = mode === "new" ? ["en2zh", "en2zh", "zh2en"] : ["en2zh", "ear2zh", "zh2en"];
@@ -1353,7 +1429,7 @@ function makeQ(id) {
     const opts = shuffle([{ w: w.w, pos: w.pos, zh: w.zh, self: true }, ...FAMILIES[w.w.toLowerCase()].map(([f, p, z]) => ({ w: f, pos: p, zh: z }))]);
     return { id, type, opts, ans: opts.findIndex(o => o.self), blank: fam };
   }
-  const others = ALL().filter(x => x.id !== id && x.zh !== w.zh && x.w.toLowerCase() !== w.w.toLowerCase() && !/\s/.test(x.w));
+  const others = ALL().filter(x => x.id !== id && x.zh !== w.zh && x.w.toLowerCase() !== w.w.toLowerCase() && !/\s/.test(x.w) && !tooClose(w, x));
   const same = shuffle(others.filter(x => x.pos === w.pos)), diff = shuffle(others.filter(x => x.pos !== w.pos));
   if (type === "cloze") {
     const ds = same.filter(x => !blankIn(w.ex, x.w)).concat(diff).slice(0, 3);
@@ -1364,6 +1440,7 @@ function makeQ(id) {
   return { id, type, opts, ans: opts.indexOf(w) };
 }
 function nextQ() {
+  stopSpeech();
   if (!SES.q.length) {
     if (SES.chunks && SES.ci < SES.chunks.length - 1) { SES.ci++; SES.li = 0; view = "learn"; render(); return }
     finishSession(); return;
@@ -1388,10 +1465,11 @@ function renderQuiz() {
   </div>
   <div id="reveal"></div>`;
   document.getElementById("quit").onclick = quitSession;
-  const say = document.getElementById("say"); if (say) say.onclick = () => speak(w.w);
-  const wb = document.getElementById("w"); if (wb) wb.onclick = () => speak(w.w);
+  const say = document.getElementById("say"); if (say) say.onclick = () => sayWord(w);
+  const wb = document.getElementById("w"); if (wb) wb.onclick = () => sayWord(w);
   app.querySelectorAll("[data-i]").forEach(b => b.onclick = () => answer(+b.dataset.i));
-  if (q.type !== "zh2en" && !q.blank) speak(w.w);
+  fitWords();
+  if (q.type !== "zh2en" && !q.blank) sayWord(w);
 }
 function applySRS(id, ok, soft) {
   const mode = SES.mode[id], x = ws(id), t = today();
@@ -1424,18 +1502,24 @@ function answer(i) {
   blip(ok);
   const card = document.getElementById("qcard");
   const btns = app.querySelectorAll("[data-i]"); btns.forEach(b => b.disabled = true);
+  // every option now shows its other half: the English word under a Chinese meaning, or the meaning under an English word
+  const enOpts = q.type !== "en2zh" && q.type !== "ear2zh";
+  document.getElementById("choices").classList.add("done");
+  btns.forEach((b, n) => { const o = q.opts[n]; b.insertAdjacentHTML("beforeend", `<span class="also">${enOpts ? "" : `<b lang="en">${esc(o.w)}</b> `}<span class="pos">${esc(o.pos)}</span>${enOpts ? " " + esc(o.zh) : ""}</span>`) });
   btns[q.ans].disabled = false; btns[q.ans].classList.add("right");
   const cb = document.getElementById("combo"); if (cb && SES.combo >= 3) cb.textContent = "連擊×" + SES.combo;
   const gap = document.getElementById("gap"); if (gap) { gap.textContent = q.blank.word; gap.classList.add(ok ? "ok" : "no") }
   if (ok) {
     card.insertAdjacentHTML("beforeend", `<span class="pop" aria-hidden="true">+★</span>`);
-    if (q.blank) speak(w.ex, 0.92); else if (q.type !== "en2zh") speak(w.w);
-    setTimeout(() => { if (SES && SES.cur === q) nextQ() }, q.blank ? 2400 : q.type === "en2zh" ? 700 : 1100);
+    if (q.blank) speak(w.ex, 0.92); else if (q.type !== "en2zh") sayWordOnce(w);
+    // the question stays until 「下一題」 is tapped, so there is time to read what every option means (author, 12/22)
+    document.getElementById("reveal").innerHTML = `<button class="btn gold center" id="cont" style="margin-top:12px">下一題</button>`;
+    document.getElementById("cont").onclick = nextQ;
     return;
   }
   btns[i].disabled = false; btns[i].classList.add("wrong");
   card.classList.remove("enter"); card.classList.add("shake");
-  speak(w.w);
+  sayWordOnce(w);
   const x = ws(q.id), showHook = w.hook && x.wr >= 2;
   document.getElementById("reveal").innerHTML = `
    <article class="card enter">
@@ -1448,10 +1532,10 @@ function answer(i) {
      ${w.hook && !showHook ? `<p class="note">再錯一次，就會解鎖這個字的電影記憶句。</p>` : ""}
    </article>
    <button class="btn gold center" id="cont" style="margin-top:12px">知道了，繼續</button>`;
-  document.getElementById("say2").onclick = () => speak(w.w);
-  document.getElementById("w2").onclick = () => speak(w.w);
+  document.getElementById("say2").onclick = () => sayWord(w);
+  document.getElementById("w2").onclick = () => sayWord(w);
   document.getElementById("cont").onclick = nextQ;
-  bindEx(document.getElementById("reveal"));
+  bindEx(document.getElementById("reveal")); fitWords();
   document.getElementById("reveal").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function exHtml(w) { return w.ex ? `<div class="exrow"><p class="ex" lang="en">${esc(w.ex)}</p><button class="speak sm" data-say-ex="${esc(w.id)}" aria-label="播放例句">${speakerSvg()}<span>句子</span></button></div><p class="exzh">${esc(w.exZh)}</p>` : "" }
@@ -1950,7 +2034,7 @@ function renderCards() {
   document.getElementById("back").onclick = () => go("home");
   app.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { colFilter = b.dataset.f; renderCards() });
   bindEx(app);
-  app.querySelectorAll("[data-w]").forEach(el => { const f = () => { const id = el.dataset.w; openWord = openWord === id ? null : id; speak(byId(id).w); renderCards() }; el.onclick = f; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f() } } });
+  app.querySelectorAll("[data-w]").forEach(el => { const f = () => { const id = el.dataset.w; openWord = openWord === id ? null : id; sayWord(byId(id)); renderCards() }; el.onclick = f; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f() } } });
 }
 
 /* ---------- 花園 ----------
@@ -2112,8 +2196,8 @@ function renderGarden() {
     $("gcard").innerHTML = `<div class="row"><span class="word" lang="en" style="font-size:24px">${esc(w.w)}</span><span class="row" style="gap:6px"><button class="speak sm" id="gsw" aria-label="聽單字">${speakerSvg()}<span>單字</span></button>${w.ex ? `<button class="speak sm" id="gse" aria-label="聽句子">${speakerSvg()}<span>句子</span></button>` : ""}</span></div>
       <span class="pos">${esc(w.pos)}　<span style="font-family:var(--font-zh);color:var(--ink)">${esc(w.zh)}</span></span>
       <p class="note">${STAGES[Math.max(0, Math.min(5, x.s))]} · ${esc(state)}</p>${w.ex ? `<p class="ex" lang="en" style="font-size:15px">${esc(w.ex)}</p><p class="exzh">${esc(w.exZh)}</p>` : ""}`;
-    $("gsw").onclick = () => speak(w.w); const se = $("gse"); if (se) se.onclick = () => speak(w.ex, 0.92);
-    speak(w.w);
+    fitWords($("gcard")); $("gsw").onclick = () => sayWord(w); const se = $("gse"); if (se) se.onclick = () => speak(w.ex, 0.92);
+    sayWord(w);
   };
   cv.onclick = e => {
     const b = cv.getBoundingClientRect(), tx = (e.clientX - b.left) / b.width * GW, ty = (e.clientY - b.top) / b.height * GH;
@@ -2151,9 +2235,9 @@ function bookPageHtml(n) {
 function fillBookPage(el, n) {
   el.innerHTML = bookPageHtml(n);
   el.querySelectorAll("[data-bp]").forEach(c => { const id = c.dataset.bp, w = id ? byId(id) : null; const g = c.getContext("2d"); g.clearRect(0, 0, 16, 24); if (w) paintPlant(g, 0, 0, w, Math.max(4, ws(id).s), { soil: false }); else paintPlant(g, 0, 0, { w: "b612", pos: "n." }, 3, { soil: false }) });
-  el.querySelectorAll("[data-say]").forEach(b => b.onclick = e => { e.stopPropagation(); speak(byId(b.dataset.say).w) });
+  el.querySelectorAll("[data-say]").forEach(b => b.onclick = e => { e.stopPropagation(); sayWord(byId(b.dataset.say)) });
   el.querySelectorAll("[data-sayex]").forEach(b => b.onclick = e => { e.stopPropagation(); speak(byId(b.dataset.sayex).ex, 0.92) });
-  el.querySelectorAll("[data-be]").forEach(b => b.onclick = () => { const id = b.dataset.be; bookOpen = bookOpen === id ? null : id; if (bookOpen) speak(byId(id).w); fillBookPage(el, n) });
+  el.querySelectorAll("[data-be]").forEach(b => b.onclick = () => { const id = b.dataset.be; bookOpen = bookOpen === id ? null : id; if (bookOpen) sayWord(byId(id)); fillBookPage(el, n) });
 }
 function renderBook() {
   bookPage = 0; bookOpen = null;   // the guide always opens on its cover

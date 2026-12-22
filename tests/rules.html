@@ -30,6 +30,7 @@
 <script src="../data/days03-10.js"></script>
 <script src="../data/book.js"></script>
 <script src="../data/families.js"></script>
+<script src="../data/similar.js"></script>
 <script src="../js/app.js"></script>
 <script>
 (async () => {
@@ -282,6 +283,34 @@
       check("缺中文：要修正；詞性寫法不同：提醒", [c[3].errors.includes("缺中文"), c[3].warns.some(m => /詞性/.test(m))], [true, true]) }
     { reset(); const rows = [["vase", "n.", "花瓶", "A vase is on the desk.", "桌上有花瓶。", ""]];
       check("產生的種子碼可以被設定頁讀回來", parseSeedCode(makeSeedCode(rows, "測試包")).map(sd => [sd.w, sd.zh]), [["vase", "花瓶"]]) }
+
+    sec("四、題目：選項不能太像");
+    { reset(); const W = t => BOOK_WORDS.find(w => w.w === t);
+      check("prospective（可能的）和 probable（有可能的）不會同一題", tooClose(W("prospective"), W("probable")), true);
+      check("意思不同的字可以同一題", tooClose(W("prospective"), W("lax")), false);
+      const pool = BOOK_WORDS.filter(x => !/\s/.test(x.w));
+      check("每個字都還有 12 個以上同詞性或其他的選項可以挑", BOOK_WORDS.filter(w => pool.filter(x => x.zh !== w.zh && !tooClose(w, x)).length < 12).map(w => w.w), []);
+      let bad = []; BOOK_WORDS.forEach(w => { SES = { mode: { [w.id]: "review" } }; for (let i = 0; i < 6; i++) { const q = makeQ(w.id); if (q.type === "family") continue; if (q.opts.length !== 4 || q.opts.some((o, n) => n !== q.ans && tooClose(w, o))) bad.push(w.w + ":" + q.type) } }); SES = null;
+      check("全部單字各出 6 題：都是 4 個選項，沒有太像的", bad.slice(0, 5), []) }
+
+    sec("四、題目：發音");
+    { const real = pickVoice, W = (t, p) => BOOK_WORDS.find(w => w.w === t && w.pos.startsWith(p));
+      check("要特別處理的字，都真的在單字書裡", Object.keys(Object.assign({}, SAY_ALL, SAY_SAMANTHA)).filter(k => { const [w, p] = k.split("|"); return !W(w, p) }), []);
+      check("要特別處理的例句，都真的有那個句子", SAY_IN_EX.filter(([a]) => !BOOK_WORDS.some(w => (w.ex || "").includes(a))).map(x => x[0]), []);
+      pickVoice = () => ({ name: "Samantha" });
+      check("履歷表和繼續是兩種唸法", [sayAs("resume", W("resume", "n")), sayAs("resume", W("resume", "v"))], ["résumé", "resume"]);
+      check("record（紀錄）用名詞的唸法", sayAs("record", W("record", "n")), "reckord");
+      check("例句裡的 close the store 唸成動詞", sayAs("The management decided to close the store."), "The management decided to cloze the store.");
+      pickVoice = () => ({ name: "Google US English" });
+      check("其他聲音：只換確定安全的（lax 不會唸成字母）", [sayAs("lax", W("lax", "adj")), sayAs("record", W("record", "n"))], ["lacks", "record"]);
+      pickVoice = real;
+      spk = { text: "x" }; stopSpeech();
+      check("按下一題：停止還在唸的發音", spk, null) }
+    { reset(); const w = BOOK_WORDS[0]; SES = { kind: 2, mode: { [w.id]: "practice" }, first: {}, retries: {}, combo: 0, best: 0, right: 0, wrong: 0, order: [], total: 1, q: [BOOK_WORDS[1].id] };
+      SES.mode[BOOK_WORDS[1].id] = "practice"; const q = SES.cur = makeQ(w.id); SES.answered = false; view = "quiz"; renderQuiz(); document.querySelector(`[data-i="${q.ans}"]`).click();
+      const seen = document.querySelectorAll(".choices .also").length; await new Promise(r => setTimeout(r, 2600));
+      const stayed = SES.cur === q; document.getElementById("cont").click();
+      check("答對：四個選項都有意思，停在這題，按了下一題才走", [seen, stayed, SES.cur !== q], [4, true, true]); stopSpeech(); SES = null; view = "home" }
 
     sec("短碼");
     check("短碼格式：ROSE-7K2Q、rose7k2q 都算短碼；種子碼不算", [isShortCode("ROSE-7K2Q"), isShortCode(" rose7k2q "), isShortCode("B612SEED1:abc"), isShortCode("ROSE-7K2")], [true, true, false, false]);
