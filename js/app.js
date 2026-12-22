@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-18 · 櫃子修正版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-22 · 猴麵包樹版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -176,7 +176,8 @@ function mergeStates(a, b) {
     const same = ta.v1.join() === tb.v1.join() && ta.v2.join() === tb.v2.join();
     const na = ta.done.filter(Boolean).length, nb = tb.done.filter(Boolean).length;
     const pick = nb > na || (nb === na && aFresh) ? tb : ta;
-    out.today = same ? Object.assign({}, pick, { done: ta.done.map((d, i) => d || tb.done[i]), stars: Math.max(ta.stars || 0, tb.stars || 0) }) : Object.assign({}, pick);
+    out.today = same ? Object.assign({}, pick, { done: ta.done.map((d, i) => d || tb.done[i]), stars: Math.max(ta.stars || 0, tb.stars || 0) },
+      ta.dq || tb.dq ? { dq: Math.max(ta.dq || 0, tb.dq || 0), rv: [0, 1, 2].map(i => Math.max((ta.rv || [])[i] || 0, (tb.rv || [])[i] || 0)) } : {}) : Object.assign({}, pick);
   } else out.today = (!ta || (tb && tb.day > ta.day)) ? tb : ta;
   out.settings = a.settings; out.landing = a.landing; out.installHidden = a.installHidden;
   const pa = a.profile, pb = b.profile;   // nickname, exam date and pace follow the account: the newer edit wins
@@ -252,7 +253,6 @@ function byId(id) { if (!byIdCache.has(id)) byIdCache.set(id, ALL().find(w => w.
 function ws(id) { return S.words[id] || { s: 0, due: 0, wr: 0, seen: false } }
 function setWs(id, o) { S.words[id] = Object.assign(ws(id), o) }
 function today() { return dayNum() }
-function clampDue(d) { const t = today(), E = examDay(); if (!E || t >= E - 1) return Math.max(d, t + 1); return Math.max(t + 1, Math.min(d, E - 1)) }
 function dueWords() { const t = today(); return ALL().filter(w => { const x = S.words[w.id]; return x && x.seen && !x.g && x.due <= t }) }   // garden words are watered in the garden
 // Words learned in the garden (x.g) belong to the garden: they bloom into flowers instead of stars, do not move the
 // journey, and are reviewed by watering, never in the volcanoes.
@@ -408,7 +408,29 @@ function todayPool() {
    of the account (Safari, the home-screen app, another phone) uses the same plan. Until then the day is a blank
    placeholder that is never kept. Without an account (trying it out) the day is planned right away. */
 function hasSession() { try { return !!SB.user || !!localStorage.getItem("b612.auth") } catch (e) { return !!SB.user } }
-function ensureToday() {
+/* 死火山 and the baobabs (author's rules, 12/22). New words never shrink; a pile of overdue words only makes the dead
+   volcano bigger. Its size (T.dq) is fixed the first time the day is opened, from how many words are due then. It is
+   cleared in rounds of 20, and T.rv counts what each volcano has reviewed today, so leaving halfway loses nothing. */
+const ROUND = 20;
+function deadQuota(due) { return due < 10 ? 15 : due < 60 ? Math.min(due, 30) : due < 200 ? 60 : 80 }
+function planDead() { const T = S.today; if (T.dq && T.rv) return; T.dq = T.dq || deadQuota(dueWords().length); T.rv = T.rv || [0, 0, 0]; save() }
+// how many reviews volcano k still wants today (the new-word volcanoes review 20 each once the bank has no new words)
+function reviewLeft(k) { const T = S.today; return Math.max(0, (k === 2 ? T.dq || deadQuota(dueWords().length) : ROUND) - ((T.rv || [])[k] || 0)) }
+// A quarter are the words you miss most, the rest have waited longest, so no word is left at the back forever.
+function pickTrees(n) {
+  const due = shuffle(dueWords()), hard = due.filter(w => ws(w.id).wr > 0).sort((a, b) => ws(b.id).wr - ws(a.id).wr).slice(0, Math.floor(n / 4));
+  const old = due.filter(w => !hard.includes(w)).sort((a, b) => ws(a.id).due - ws(b.id).due).slice(0, n - hard.length);
+  return shuffle(hard.concat(old)).map(w => w.id);
+}
+// today's words of a new-word volcano that are not learned yet
+function newLeft(k) { const T = S.today; return (k ? T.v2 : T.v1).filter(id => !ws(id).seen) }
+// plan the new words again (another bank or pace) without losing what the dead volcano has done today
+function replanToday() {
+  const o = S.today; S.today = null; ensureToday(); const T = S.today;
+  if (o && !o.temp && o.day === T.day && !T.temp) { T.done[2] = o.done[2]; if (o.dq) { T.dq = o.dq; T.rv = o.rv } if (o.stars) T.stars = o.stars; save() }
+}
+function ensureToday() { planNew(); if (!S.today.temp) planDead() }
+function planNew() {
   const t = today();
   if (hasSession() && !SB.syncedOnce && !(S.today && S.today.day === t && !S.today.temp)) {
     if (!S.today || S.today.day !== t) S.today = { day: t, v1: [], v2: [], done: [false, false, false], temp: true };
@@ -1102,14 +1124,15 @@ function startAnim(cv, sunset, journey) {
 function isAndroid() { return /android/i.test(navigator.userAgent) }
 function isStandalone() { return window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches }
 
-function v3List() {
-  const due = dueWords().sort((a, b) => ws(b.id).wr - ws(a.id).wr || ws(a.id).due - ws(b.id).due).slice(0, 30).map(w => ({ id: w.id, mode: "srs" }));
-  if (due.length < 10) {
-    const learned = [...S.today.v1, ...S.today.v2].filter(id => ws(id).seen && !ws(id).g && !due.some(d => d.id === id));
-    const extra = learned.length ? learned : ALL().filter(w => ws(w.id).seen && !ws(w.id).g && ws(w.id).s < STAR_STAGE && !due.some(d => d.id === w.id)).map(w => w.id);
-    shuffle(extra).slice(0, Math.max(0, 15 - due.length)).forEach(id => due.push({ id, mode: "practice" }));
+// a round left halfway is finished first, so the squares on the home screen always stand for whole rounds of 20
+function deadRound() {
+  const n = Math.min(ROUND - S.today.rv[2] % ROUND, reviewLeft(2)), few = dueWords().length < 10 && S.today.dq <= 15, list = pickTrees(n).map(id => ({ id, mode: "srs" }));
+  if (few && list.length < n) {   // hardly anything is due: go over today's new words once more
+    const learned = [...S.today.v1, ...S.today.v2].filter(id => ws(id).seen && !ws(id).g && !list.some(d => d.id === id));
+    const extra = learned.length ? learned : ALL().filter(w => ws(w.id).seen && !ws(w.id).g && ws(w.id).s < STAR_STAGE && !list.some(d => d.id === w.id)).map(w => w.id);
+    shuffle(extra).slice(0, n - list.length).forEach(id => list.push({ id, mode: "practice" }));
   }
-  return due;
+  return list;
 }
 
 // The converter opens from the hidden address #station (until step 2 puts a button in Settings), both when the page
@@ -1121,10 +1144,19 @@ function renderHome() {
   const T = S.today, due = dueWords().length, st = streak(), nStars = stars(), total = ALL().length, anySeen = ALL().some(w => ws(w.id).seen);
   const garden = hasGarden(), thirsty = garden ? thirstyIds().length : 0;
   const allDone = T.done.every(Boolean);
+  const pull = T.done[2] ? 0 : Math.min(due, reviewLeft(2));   // baobabs the dead volcano still wants today
+  // today's rounds of the dead volcano: one square each, lit when that round is finished; gone once it is cleared (author, 12/22)
+  const did = (T.rv || [])[2] || 0, rounds = Math.ceil((did + pull) / ROUND), lit = Math.floor(did / ROUND);
+  const cells = pull && rounds > 1 ? `<span class="cells" role="img" aria-label="今天 ${rounds} 回，清好 ${lit} 回">${Array.from({ length: rounds }, (_, i) => `<i${i < lit ? ' class="on"' : ""}></i>`).join("")}</span>` : "";
+  const newText = k => {
+    const v = k ? T.v2 : T.v1, left = newLeft(k).length;
+    if (!v.length) return due ? `新字都學完了，改成拔 ${Math.min(due, reviewLeft(k))} 棵猴麵包樹` : "新字都學完了，隨機練習";
+    return `${volLabel(v)} · ${left && left < v.length ? `還剩 ${left} 個新單字` : `新單字 ${v.length} 個`}`;
+  };
   const vols = [
-    { t: "活火山 · 第一座", s: T.v1.length ? `${volLabel(T.v1)} · 新單字 ${T.v1.length} 個` : "這個單元學完了，改成隨機複習", lock: false },
-    { t: "活火山 · 第二座", s: T.v2.length ? `${volLabel(T.v2)} · 新單字 ${T.v2.length} 個` : "這個單元學完了，改成隨機複習", lock: !T.done[0] },
-    { t: "死火山", s: due ? `複習到期單字 ${Math.min(due, 30)} 個` : "今天學過的字再考一次", lock: !anySeen },
+    { t: "活火山 · 第一座", s: newText(0), lock: false },
+    { t: "活火山 · 第二座", s: newText(1), lock: !T.done[0] },
+    { t: "死火山", s: T.done[2] ? "今天的份拔完了" : pull ? `${did ? "還剩" : "今天要拔"} ${pull} 棵猴麵包樹` : "今天學過的字再考一次", lock: !anySeen, cells, tag: did && rounds > 1 ? `${lit} / ${rounds} 回` : "" },
   ];
   const wh = S.settings.waterHour, nx = nextStop(), water = canWater();
   const line = ashToday() ? "昨天火山沒有清，星球上積了一層煙灰。清完第一座火山就會乾淨。"
@@ -1152,7 +1184,7 @@ function renderHome() {
   <div class="chips">
     <span class="chip"><i style="background:var(--rose)"></i>玫瑰連續<b>${st} 天</b></span>
     <span class="chip"><i style="background:var(--gold)"></i>點亮星星<b>${nStars}</b></span>
-    <span class="chip"><i style="background:var(--leaf)"></i>猴麵包樹<b>${due}</b></span>
+    <span class="chip"><i style="background:var(--leaf)"></i>${pull ? `今天要拔<b>${pull}</b>${due > pull ? `<small>共 ${due} 棵</small>` : ""}` : `猴麵包樹<b>${due}</b>`}</span>
     <span class="chip"><i style="background:var(--ember)"></i>看過夕陽<b>${S.sunsets.length} 次</b></span>
     <span class="chip"><i style="background:#ff8fab"></i>玫瑰好感<b>${S.roseDays.length}</b></span>
     <button class="chip" id="cabChip"><i style="background:#9b72cf"></i>紀念物<b>${S.visited.length} / 7</b></button>
@@ -1161,16 +1193,16 @@ function renderHome() {
   <div class="list">
     ${vols.map((v, i) => `<button class="btn vol" data-vol="${i}" ${v.lock || T.done[i] ? "disabled" : ""}>
       <canvas width="24" height="14" style="width:48px;height:28px" data-icon="${i}"></canvas>
-      <span><span class="t">${v.t}</span><br><span class="s">${esc(v.s)}</span></span>
-      <span class="tag ${T.done[i] ? "clean" : v.lock ? "lock" : "smoke"}">${T.done[i] ? "已清理" : v.lock ? (i === 1 ? "先清第一座" : "先學新字") : "冒煙中"}</span>
+      <span><span class="t">${v.t}</span><br><span class="s">${esc(v.s)}</span>${v.cells || ""}</span>
+      <span class="tag ${T.done[i] ? "clean" : v.lock ? "lock" : "smoke"}">${T.done[i] ? "已清理" : v.lock ? (i === 1 ? "先清第一座" : "先學新字") : v.tag || "冒煙中"}</span>
     </button>`).join("")}
     ${bonusIds().length ? `<button class="btn vol" data-vol="4">
       <canvas width="24" height="14" style="width:48px;height:28px" data-icon="4"></canvas>
       <span><span class="t">加碼 · 讀完 ${esc(deckTitle(byId(bonusIds()[0]).deck))}</span><br><span class="s">這個單元還剩 ${bonusIds().length} 個字（可選）；沒清的話明天會跟下一個單元一起平分</span></span>
       <span class="tag smoke">可選</span></button>` : ""}
-    ${T.done[2] && due ? `<button class="btn vol" data-vol="3">
+    ${due > pull ? `<button class="btn vol" data-vol="3">
       <canvas width="24" height="14" style="width:48px;height:28px" data-icon="3"></canvas>
-      <span><span class="t">拔猴麵包樹</span><br><span class="s">還有 ${due} 棵，每次拔 15 棵</span></span>
+      <span><span class="t">多拔幾棵猴麵包樹</span><br><span class="s">想多練再拔，每次 15 棵</span></span>
       <span class="tag clean">加碼</span></button>` : ""}
     ${garden ? `<button class="btn vol seed" id="gardenBtn">
       <canvas width="24" height="14" style="width:48px;height:28px" data-icon="5"></canvas>
@@ -1236,7 +1268,7 @@ function startSession(kind) {
   SES = { kind, first: {}, retries: {}, right: 0, wrong: 0, newStars: 0, newFlowers: 0, combo: 0, best: 0, mode: {}, q: [], cur: null, answered: false, order: [], before: {} };
   // garden: 5 plant new seeds (at most 10 a day, only into free plots) · 6 water the thirsty plants · 7 talk to the seeds (practice)
   if (kind < 2 || kind === 4 || kind === 5) {
-    const ids = (kind === 0 ? T.v1 : kind === 1 ? T.v2 : kind === 5 ? bagIds().slice(0, canPlant()) : bonusIds()).filter(id => kind === 5 || !ws(id).g);
+    const ids = (kind < 2 ? newLeft(kind) : kind === 5 ? bagIds().slice(0, canPlant()) : bonusIds()).filter(id => kind === 5 || !ws(id).g);
     if (ids.length) {
       ids.forEach(id => { SES.mode[id] = "new"; const x = ws(id); SES.before[id] = { s: x.s, seen: !!x.seen, drawn: x.drawn || 0, lw: !!x.lw } });
       SES.chunks = []; for (let i = 0; i < ids.length; i += 5) SES.chunks.push(ids.slice(i, i + 5));
@@ -1244,11 +1276,14 @@ function startSession(kind) {
       view = "learn"; render(); return;
     }
     if (kind === 5) { finishSession(); return }
-    const pool = shuffle(ALL().filter(w => ws(w.id).seen && !ws(w.id).g).map(w => w.id)).slice(0, 15);
+    if (kind < 2 && (kind ? T.v2 : T.v1).some(id => !ws(id).g)) { finishSession(); return }   // left after the very last new word
+    // no new words left in this bank: clear baobabs here too, or practise at random when nothing is due
+    const n = reviewLeft(kind), trees = pickTrees(n);
+    const pool = trees.length || !n ? trees : shuffle(ALL().filter(w => ws(w.id).seen && !ws(w.id).g).map(w => w.id)).slice(0, Math.min(n, 15));
     pool.forEach(id => SES.mode[id] = ws(id).due <= today() ? "srs" : "practice");
     SES.q = pool; SES.total = pool.length;
   } else {
-    const list = kind === 6 ? thirstyIds().map(id => ({ id, mode: "srs" })) : kind === 7 ? shuffle(gardenWords().map(w => w.id)).slice(0, 15).map(id => ({ id, mode: "practice" })) : kind === 2 ? v3List() : dueWords().sort((a, b) => ws(a.id).due - ws(b.id).due).slice(0, 15).map(w => ({ id: w.id, mode: "srs" }));
+    const list = kind === 6 ? thirstyIds().map(id => ({ id, mode: "srs" })) : kind === 7 ? shuffle(gardenWords().map(w => w.id)).slice(0, 15).map(id => ({ id, mode: "practice" })) : kind === 2 ? deadRound() : dueWords().sort((a, b) => ws(a.id).due - ws(b.id).due).slice(0, 15).map(w => ({ id: w.id, mode: "srs" }));
     list.forEach(x => SES.mode[x.id] = x.mode);
     SES.q = shuffle(list.map(x => x.id)); SES.total = SES.q.length;
   }
@@ -1257,7 +1292,10 @@ function startSession(kind) {
   nextQ();
 }
 // leaving a garden session goes back to the garden; leaving a volcano goes back to B612
-function quitSession() { const back = SES && SES.kind >= 5 ? "garden" : "home"; SES = null; go(back) }
+function quitSession() {
+  if (SES && SES.kind < 3 && Object.values(SES.mode)[0] !== "new" && SES.order.length && !reviewLeft(SES.kind)) { finishSession(); return }   // only re-asks were left
+  const back = SES && SES.kind >= 5 ? "garden" : "home"; SES = null; go(back);
+}
 function topBar(done, total, label) {
   const prog = Math.round(done / Math.max(1, total) * 100);
   return `<div class="qtop">
@@ -1358,19 +1396,23 @@ function renderQuiz() {
 function applySRS(id, ok, soft) {
   const mode = SES.mode[id], x = ws(id), t = today();
   if (SES.order) SES.order.push(id);
+  if (mode !== "new" && SES.kind < 3 && S.today && S.today.rv) S.today.rv[SES.kind]++;
   // planting a seed puts it in the garden for good: it gets a plot and is watered there from now on
-  if (mode === "new") { setWs(id, Object.assign({ t: Date.now(), seen: true, s: ok ? 1 : 0, due: clampDue(t + 1), wr: x.wr + (ok ? 0 : 1), lw: !ok }, SES.kind === 5 ? { g: true, planted: t, plot: freePlot() } : {})); return }
-  if (mode === "practice") { if (!ok) setWs(id, { t: Date.now(), wr: x.wr + 1, due: Math.min(x.due, clampDue(t + 1)), lw: x.g ? true : x.lw }); return }
+  if (mode === "new") { setWs(id, Object.assign({ t: Date.now(), seen: true, s: ok ? 1 : 0, due: t + 1, wr: x.wr + (ok ? 0 : 1), lw: !ok }, SES.kind === 5 ? { g: true, planted: t, plot: freePlot() } : {})); return }
+  if (mode === "practice") { if (!ok) setWs(id, { t: Date.now(), wr: x.wr + 1, due: Math.min(x.due, t + 1), lw: x.g ? true : x.lw }); return }
   if (ok) {
-    const ns = Math.min(x.s + 1, 5), lit = ns >= STAR_STAGE && x.s < STAR_STAGE;
+    // Remembered after a week or more without seeing it: skip ahead to level 3, but not to a star. It may have been a
+    // lucky tap, so it is asked again in 5 days first. Words missed 3 times or more climb one level at a time.
+    const gap = Math.max(x.t ? t - dayNum(new Date(x.t)) : 0, t - x.due + 1), skip = !x.g && gap >= 7 && x.s < 2 && x.wr < 3;
+    const ns = skip ? 3 : Math.min(x.s + 1, 5), lit = ns >= STAR_STAGE && x.s < STAR_STAGE;
     if (lit && !x.g) SES.newStars++;
     if (lit && x.g) SES.newFlowers++;
-    setWs(id, Object.assign({ t: Date.now(), s: ns, due: clampDue(t + INTERVALS[ns]), lw: false }, lit && x.g ? { bloom: t } : {}));
+    setWs(id, Object.assign({ t: Date.now(), s: ns, due: t + (skip ? 5 : INTERVALS[ns]), lw: false }, lit && x.g ? { bloom: t } : {}));
   }
   else {
     const ns = soft ? Math.max(0, x.s - 1) : 0;   // usage questions only step back one level
     const back = x.g && ns < STAR_STAGE ? (x.drawn ? { drawn: 0, bloom: 0, wilts: (x.wilts || []).concat(t), plot: freePlot() } : { bloom: 0 }) : {};   // a flower in the guide that is forgotten wilts and goes back to the garden
-    setWs(id, Object.assign({ t: Date.now(), s: ns, due: clampDue(t + 1), wr: x.wr + 1, lw: true }, back));
+    setWs(id, Object.assign({ t: Date.now(), s: ns, due: t + 1, wr: x.wr + 1, lw: true }, back));
   }
 }
 function answer(i) {
@@ -1423,22 +1465,26 @@ function finishSession() {
     GFX = { kind: SES.kind, order: [...new Set(SES.order)], before: SES.before, right: SES.right, wrong: SES.wrong, flowers: SES.newFlowers };
     save(); SES = null; go("garden"); return;
   }
-  if (SES.kind < 3) T.done[SES.kind] = true;
+  // a volcano of new words is clear when they are all learned; one of reviews when today's share is done or nothing is due
+  const k = SES.kind, fresh1 = k < 2 && (k ? T.v2 : T.v1).some(id => !ws(id).g);
+  if (k < 3 && (fresh1 || !reviewLeft(k) || !dueWords().length)) T.done[k] = true;
   if (SES.kind === 4) T.v2 = T.v2.concat(Object.keys(SES.mode));
-  const firstSunset = !seedRun && !S.sunsets.includes(t);   // seeds are extra: they never count as a sunset
+  const firstSunset = !seedRun && T.done.some(Boolean) && !S.sunsets.includes(t);   // seeds are extra: they never count as a sunset
   if (firstSunset) S.sunsets.push(t);
   T.stars = (T.stars || 0) + SES.newStars;
   const stage = skyStage(), nightNow = stage === 3 && !T.domed;
   if (nightNow) T.domed = true;   // the glass globe goes on once, the moment the last volcano is cleared
   save();
-  lastResult = { kind: SES.kind, right: SES.right, wrong: SES.wrong, newStars: SES.newStars, newFlowers: SES.newFlowers, best: SES.best, firstSunset, n: S.sunsets.length, stage, dayStars: T.stars, nightNow };
+  lastResult = { part: k < 3 && !T.done[k], kind: SES.kind, right: SES.right, wrong: SES.wrong, newStars: SES.newStars, newFlowers: SES.newFlowers, best: SES.best, firstSunset, n: S.sunsets.length, stage, dayStars: T.stars, nightNow };
   SES = null; go("result");
 }
 function renderResult() {
   const r = lastResult; const names = ["第一座活火山", "第二座活火山", "死火山", "猴麵包樹", "加碼火山"];
   const stage = Math.max(1, r.stage);
   let big, note;
-  if (r.kind === 3) { big = "做得好"; note = "猴麵包樹越少，B612 越安全。" }
+  const more = r.part ? Math.min(reviewLeft(r.kind), dueWords().length) : r.kind === 3 ? dueWords().length : 0;
+  if (r.part) { big = `還剩 ${more} 棵`; note = "可以先休息，進度會記住，晚一點再回來清。" }
+  else if (r.kind === 3) { big = "做得好"; note = more ? `還有 ${more} 棵，今天想停也可以。` : "猴麵包樹都拔光了，B612 很安全。" }
   else if (r.kind === 4) { big = "單元讀完了"; note = "明天開始，一天剛好一個單元。" }
   else if (stage === 3) { big = "今天的夕陽落下了"; note = `三座火山都清好了${r.dayStars ? `，今天點亮了 ${r.dayStars} 顆新星星` : "，今晚的星空屬於你"}${daysLeft() != null ? `。離考試還有 ${daysLeft()} 天` : ""}。` }
   else if (r.firstSunset) { big = `第 ${r.n} 次夕陽`; note = `小王子曾經在一天裡看了 44 次夕陽${daysLeft() != null ? `。離考試還有 ${daysLeft()} 天` : ""}。` }
@@ -1454,7 +1500,7 @@ function renderResult() {
   app.innerHTML = `
   <canvas class="scene" id="scene" width="${W}" height="${H}" role="img" aria-label="${stage === 3 ? "夕陽落下後的星空" : "B612 上的夕陽"}"></canvas>
   <div class="center" style="display:flex;flex-direction:column;gap:6px">
-    <p class="prompt">${r.kind === 3 ? "猴麵包樹拔掉了" : names[r.kind] + "清乾淨了"}</p>
+    <p class="prompt">${r.kind === 3 ? "猴麵包樹拔掉了" : r.part ? names[r.kind] + "清了一回" : names[r.kind] + "清乾淨了"}</p>
     <p class="big-num">${big}</p><p class="note">${esc(note)}</p>
   </div>
   <div class="stats">
@@ -1467,10 +1513,12 @@ function renderResult() {
     <p style="font-size:14px">${who}說：${esc(talk)}${r.wrong && stage < 3 ? `（${r.wrong} 個字明天再見）` : ""}</p>
   </div>
   ${pend ? `<p class="note center">小王子的旅程走到了新的星球⋯⋯</p>` : ""}
-  <button class="btn gold center" id="home">${pend ? "出發，前往新的星球" : "回到 B612"}</button>`;
+  ${more && !pend ? `<button class="btn gold center" id="again">${r.kind === 3 ? "再拔" : "繼續清"} ${Math.min(more, r.kind === 3 ? 15 : ROUND)} 棵</button>` : ""}
+  <button class="btn ${more && !pend ? "" : "gold "}center" id="home">${pend ? "出發，前往新的星球" : "回到 B612"}</button>`;
   if (r.nightNow) { anims.dome = { t0: performance.now() + 500 }; r.nightNow = false }
   startAnim(document.getElementById("scene"), stage);
   drawIcon(document.getElementById("fox"), fox ? SPR.fox : SPR.prince, fox ? 2 : 1);
+  const again = document.getElementById("again"); if (again) again.onclick = () => startSession(r.kind);
   document.getElementById("home").onclick = () => { if (pend) { S.landing = pend; save(); fly(pend, "go") } else go("home") };
 }
 
@@ -2531,7 +2579,7 @@ function renderSetup() {
       <label class="opt"><input type="radio" name="suExam" value="yes" ${hasExam ? "checked" : ""}> 有，考試日期是
         <input class="field" type="date" id="suDate" min="${fmt(t + 1)}" value="${p.exam ? fmt(p.exam) : ""}"></label>
       <label class="opt"><input type="radio" name="suExam" value="no" ${hasExam ? "" : "checked"}> 沒有，慢慢學就好</label>
-      <p class="note">有考試日期的話，複習會在考前安排完，主畫面也會倒數。</p>
+      <p class="note">有考試日期的話，主畫面會倒數。</p>
     </fieldset>
     <label for="suBank">想從哪個單字庫開始？
       <select id="suBank">${BANKS.map(b => `<option value="${b.id}" ${bankId() === b.id ? "selected" : ""}>${b.name}（${b.star}）</option>`).join("")}</select></label>
@@ -2560,7 +2608,7 @@ function renderSetup() {
     const pace = +$("suPace").value; S.settings.perDay = pace;
     const bank = $("suBank").value, changed = bank !== bankId();
     setProfile({ nick, exam, perDay: pace, bank, setup: true });
-    if (changed && S.today && !S.today.done[0] && !S.today.done[1]) { S.today = null; ensureToday() }
+    if (changed && S.today && !S.today.done[0] && !S.today.done[1]) replanToday()
     route();
   };
 }
@@ -2571,7 +2619,7 @@ function chooseBank(id) {
   setProfile({ bank: id });
   // today's volcanoes switch right away if neither has been started; otherwise the new bank starts tomorrow
   const T = S.today;
-  if (T && !T.done[0] && !T.done[1]) { S.today = null; ensureToday(); toast("換好了，今天的火山已經改成「" + bankById(id).name + "」") }
+  if (T && !T.done[0] && !T.done[1]) { replanToday(); toast("換好了，今天的火山已經改成「" + bankById(id).name + "」") }
   else toast("換好了，明天開始學「" + bankById(id).name + "」");
 }
 function renderBanks() {

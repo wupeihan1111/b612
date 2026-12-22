@@ -128,16 +128,47 @@
     reset(); S.words[id] = { seen: true, s: 3, due: t0, wr: 0 }; check("克漏字或詞性題答錯：只退一級、明天", answer("srs", false, true), [2, 1]);
     reset(); S.words[id] = { seen: true, s: 2, due: t0 + 5, wr: 0 }; check("隨機練習答對：不升級、日期不變", answer("practice", true), [2, 5]);
     reset(); S.words[id] = { seen: true, s: 2, due: t0 + 5, wr: 0 }; check("隨機練習答錯：明天回來", answer("practice", false), [2, 1]);
-    reset({ exam: t0 + 5 }); S.words[id] = { seen: true, s: 3, due: t0, wr: 0 }; check("有考試日期：複習不會排到考試之後", answer("srs", true), [4, 4]);
+    reset({ exam: t0 + 5 }); S.words[id] = { seen: true, s: 3, due: t0, wr: 0 }; check("有考試日期：照原本的間隔，不往前塞到考前一天", answer("srs", true), [4, 14]);
+    const ago = d => Date.now() - d * 864e5;
+    reset(); S.words[id] = { seen: true, s: 1, due: t0 - 9, wr: 0, t: ago(10) }; check("隔 10 天還答對：跳到第 3 級、5 天後再考", answer("srs", true), [3, 5]);
+    check("跳級的字還不是星星", stars(), 0);
+    S.words[id].due = t0; S.words[id].t = ago(5); check("5 天後再答對：變星星", [answer("srs", true), stars()], [[4, 14], 1]);
+    reset(); S.words[id] = { seen: true, s: 1, due: t0 - 5, wr: 0, t: ago(6) }; check("只隔 6 天：不跳級", answer("srs", true), [2, 3]);
+    reset(); S.words[id] = { seen: true, s: 0, due: t0 - 20, wr: 3, t: ago(21) }; check("答錯過 3 次的字：不跳級", answer("srs", true), [1, 1]);
+    reset(); S.words[id] = { seen: true, s: 1, due: t0 - 20, wr: 0, t: ago(21) }; check("隔很久但答錯：回到第 0 級", answer("srs", false), [0, 1]);
+    reset(); S.words[id] = { seen: true, s: 1, due: t0 - 9, wr: 0, t: ago(10), g: true }; check("花園的植物：不跳級", answer("srs", true), [2, 3]);
     reset(); S.words[id] = { seen: true, s: 3, due: t0 - 1, wr: 0 }; check("日期到了還沒複習：算猴麵包樹", status(id)[1], "猴麵包樹");
     reset(); S.words[id] = { seen: true, s: 4, due: t0 + 9, wr: 0 }; check("第 4 級以上：算星星", [stars(), status(id)[1]], [1, "已點亮"]);
 
     sec("二、死火山");
-    reset(); { const ids = UNITS.hackers[0].ids.concat(UNITS.hackers[1].ids); ids.forEach((x, i) => S.words[x] = { seen: true, s: 1, due: t0 - 1, wr: i % 5 }) }
-    ensureToday(); check("到期 80 個：死火山只放 30 個", v3List().length, 30);
-    check("死火山：答錯最多的排前面", ws(v3List()[0].id).wr, 4);
+    const trees = n => { const ids = bankIds("hackers").slice(0, n); ids.forEach((x, i) => S.words[x] = { seen: true, s: 1, due: t0 - 1 - i % 7, wr: 0, t: 1 }); return ids };
+    // play one round of a volcano; every answer right unless told otherwise, or stop after "stop" words
+    const play = (kind, stop = 999, ok = true) => { startSession(kind); if (!SES) return 0; const ids = Object.keys(SES.mode).slice(0, stop); ids.forEach(x => { SES.first[x] = ok; applySRS(x, ok) }); stop < 999 ? quitSession() : finishSession(); return ids.length };
+    [[12, 12], [59, 30], [60, 60], [199, 60], [200, 80], [900, 80]].forEach(([n, q]) => { reset(); trees(n); ensureToday(); check(`早上有 ${n} 棵樹：今天拔 ${q} 棵`, S.today.dq, q) });
+    reset(); trees(900); ensureToday();
+    check("樹很多：新字的量不減少", plan()[0] + plan()[1] >= 15, true);
+    { const start = dueWords().length; check("一回 20 棵", play(2), 20); check("清了一回：還沒清乾淨，剩 60 棵，也不算夕陽", [S.today.done[2], reviewLeft(2), S.sunsets.length], [false, 60, 0]);
+      check("做 7 題就離開：進度會記住", [play(2, 7), reviewLeft(2)], [7, 53]);
+      { const n = deadRound().length; check("下一次先把那一回剩的 13 棵做完", n, 13) }
+      play(3); check("另外多拔 15 棵：不算進死火山今天的量", [reviewLeft(2), start - dueWords().length], [53, 42]);
+      while (!S.today.done[2]) play(2); check("拔滿 80 棵：死火山清乾淨", [reviewLeft(2), start - dueWords().length, S.sunsets.length], [0, 95, 1]) }
+    reset(); { const ids = trees(100); ids.slice(0, 30).forEach(x => { S.words[x].wr = 2; S.words[x].due = t0 }); ids.slice(30, 40).forEach(x => S.words[x].due = t0 - 30); ensureToday();
+      const p = pickTrees(20); check("抽題：5 個最常答錯的，其他從放最久的開始", [p.filter(x => ws(x).wr).length, p.filter(x => ws(x).due === t0 - 30).length], [5, 10]) }
+    reset(); trees(300); { let d = 0; const never = () => Object.values(S.words).some(x => x.t === 1); while (never() && d < 9) { S.today = null; ensureToday(); while (!S.today.done[2]) play(2, 999, d % 2 === 0); d++ } check("300 棵：5 天（80＋80＋60＋60＋20）內每一棵都輪得到", d, 5) }
     reset(); ensureToday(); learn(S.today.v1); S.today.done[0] = true; { const d = UNITS.hackers[1].ids.slice(0, 4); d.forEach(x => S.words[x] = { seen: true, s: 1, due: t0, wr: 0 }) }
-    check("到期不到 10 個：用今天學的字補到 15 題", v3List().length, 15);
+    check("到期不到 10 個：用今天學的字補到 15 題", deadRound().length, 15);
+    play(2); check("到期不到 10 個：做完一回就清乾淨", S.today.done[2], true);
+
+    sec("二、活火山");
+    reset(); ensureToday(); { const first = S.today.v1.slice(); play(0, 8); startSession(0);
+      check("新字做 8 個就離開：回來只剩 12 個，不用重來", [SES.total, Object.keys(SES.mode).some(x => ws(x).seen)], [12, false]); SES = null;
+      check("今天的計畫不變、第一座還沒清完", [S.today.v1, S.today.done[0]], [first, false]);
+      play(0); check("剩下的學完：第一座清乾淨", [S.today.done[0], first.every(x => ws(x).seen)], [true, true]) }
+    reset(); { const ids = bankIds("hackers"); learn(ids, t0 + 5); ids.slice(0, 100).forEach(x => S.words[x].due = t0 - 1) } ensureToday();
+    check("整本書的新字都學完：沒有新字", plan(), [0, 0]);
+    check("新字學完：活火山改成拔 20 棵樹", [play(0), S.today.done[0], dueWords().length], [20, true, 80]);
+    reset(); learn(bankIds("hackers"), t0 + 5); ensureToday(); check("新字學完、也沒有樹：隨機練習 15 個", [play(0), S.today.done[0]], [15, true]);
+    reset(); trees(100); ensureToday(); play(2); chooseBank("topic"); check("換單字庫：死火山今天做過的不會歸零", reviewLeft(2), 40);
 
     sec("五、旅程");
     reset(); learn(UNITS.hackers.slice(0, 4).flatMap(u => u.ids).slice(0, 150));
@@ -152,6 +183,9 @@
     A.sunsets = [t0 - 2, t0 - 1]; B.sunsets = [t0 - 1, t0]; check("夕陽紀錄合在一起", mergeStates(A, B).sunsets, [t0 - 2, t0 - 1, t0]);
     { const a = copy(A), b = copy(A); a.today.done = [true, false, false]; b.today.done = [false, false, true];
       check("同一份火山計畫：清過的記號合在一起", mergeStates(a, b).today.done, [true, false, true]) }
+    { const a = copy(A), b = copy(A); a.today.dq = 80; a.today.rv = [0, 0, 20]; b.today.dq = 80; b.today.rv = [0, 0, 7];
+      check("死火山做到一半：合併時保留做得比較多的", [mergeStates(a, b).today.rv, mergeStates(b, a).today.rv, mergeStates(a, b).today.dq], [[0, 0, 20], [0, 0, 20], 80]);
+      delete b.today.dq; delete b.today.rv; check("另一支手機還是舊版：死火山進度不會不見", mergeStates(b, a).today.rv, [0, 0, 20]) }
     { const a = copy(A), b = copy(A); b.today.v1 = b.today.v1.slice(0, 5); b.today.done = [true, false, false];
       const m = mergeStates(a, b).today; check("不同的火山計畫：整份保留清得比較多的那份", [m.v1.length, m.done], [5, [true, false, false]]) }
     { const a = copy(A), b = copy(A); b.today.v1 = b.today.v1.slice(0, 5);
