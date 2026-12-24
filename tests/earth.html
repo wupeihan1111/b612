@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><base href="../"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>地球篇預覽</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Nunito:wght@600;700;800&family=Pixelify+Sans:wght@400;600&display=swap"><link rel="stylesheet" href="css/style.css">
+<style>
+#app,#toast{display:none!important}
+#pv{max-width:480px;margin:0 auto;padding:14px 16px 40px;display:flex;flex-direction:column;gap:12px}
+#stage{position:relative;cursor:pointer}#stage .scene{cursor:pointer}
+#nar{position:absolute;left:0;right:0;top:9%;padding:0 22px;text-align:center;font-size:17px;line-height:1.7;color:#fff;text-shadow:0 0 6px #0a0d24,0 1px 3px #0a0d24,0 0 14px #0a0d24;pointer-events:none}
+#nar.go{animation:nar var(--d) ease both}@keyframes nar{0%{opacity:0;transform:translateY(12px)}22%{opacity:1;transform:none}82%{opacity:1}100%{opacity:0}}
+.ec{position:absolute;color:#fff;text-shadow:0 0 6px #33415f,0 1px 2px #33415f;pointer-events:none;animation:ec 2.6s ease both}@keyframes ec{0%{opacity:0;transform:translateX(-8px)}30%{opacity:var(--o)}100%{opacity:0;transform:translateX(12px)}}
+#talk2{min-height:96px}#tabs2{display:flex;flex-wrap:wrap;gap:8px}#tabs2 .btn{width:auto;padding:8px 10px;font-size:14px}#tabs2 .on{background:var(--gold);color:#2a1d08}
+</style></head><body>
+<div id="app"></div><div id="toast" hidden></div>
+<main id="pv"><h2 style="font-size:18px">地球篇預覽 <span class="note">只在這台電腦上，不會動到進度</span></h2>
+<div id="stage"><canvas class="scene" id="cv" width="112" height="84"></canvas><div id="nar"></div><div id="ecs"></div></div>
+<button class="card dialog" id="talk2"></button><div id="tabs2"></div><a class="btn gold center" href="tests/earth-play.html">到遊戲裡試玩 ▸</a></main>
+<script>window.__keep={};["b612.v2","b612.auth","b612.musicPos"].forEach(k=>window.__keep[k]=localStorage.getItem(k))</script>
+<script src="config.js"></script><script src="data/words.js"></script><script src="data/days03-10.js"></script><script src="data/book.js"></script><script src="data/families.js"></script><script src="data/similar.js"></script><script src="js/app.js"></script><script src="js/earth.js"></script>
+<script>
+const $id=i=>document.getElementById(i),cx=$id("cv").getContext("2d");let sc=+(new URLSearchParams(location.search).get("s")||0),si=0,t0=performance.now(),frozen=null;
+function creak(){whenAudio(ac=>{[0,.32,.7].forEach((d,i)=>{const t=ac.currentTime+d,o=ac.createOscillator(),g=ac.createGain();o.type="triangle";o.frequency.setValueAtTime(420+i*60,t);o.frequency.linearRampToValueAtTime(620+i*50,t+.22);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.04,t+.05);g.gain.exponentialRampToValueAtTime(.0001,t+.26);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.28)})})}
+function show(){const st=EARTH.SCENES[sc].steps[si],o=st[2]||{},n=$id("nar");t0=performance.now();n.className="";n.textContent=o.nar||"";n.style.top=(o.y||9)+"%";$id("ecs").innerHTML="";if(o.nar){void n.offsetWidth;n.style.setProperty("--d",(o.quick?st[1]:Math.max(st[1],4.4))+"s");n.className="go"}
+ if(o.echo)[0,1,2].forEach(i=>$id("ecs").insertAdjacentHTML("beforeend",`<span class="ec" style="--o:${.95-i*.3};left:${58+i*7}%;top:${12+i*13}%;font-size:${18-i*3}px;animation-delay:${.5+i*.7}s">${o.echo}</span>`));
+ $id("talk2").innerHTML=o.say?`<span class="lab">${o.say}</span><span>${o.t}</span><span class="note">點這裡繼續 ▸</span>`:o.tap?`<span class="lab">${o.tap}</span><span class="note">點畫面或這裡</span>`:`<span class="note">動畫播放中，點一下跳過 ▸</span>`;
+ clearTimeout(show.w);if(o.drawer)show.w=setTimeout(()=>EARTH.leather(false),1300);if(o.creak)creak();if(o.say&&!o.creak)babble(o.t.length);
+ $id("tabs2").innerHTML=EARTH.SCENES.map((s,i)=>`<button class="btn ${i===sc?"on":""}" data-s="${i}">${s.name}</button>`).join("");$id("tabs2").querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{sc=+b.dataset.s;si=0;show()})}
+function next(){if(si<EARTH.SCENES[sc].steps.length-1)si++;else{sc=(sc+1)%EARTH.SCENES.length;si=0}show()}
+$id("stage").onclick=next;$id("talk2").onclick=next;
+function loop(){if(!frozen){const st=EARTH.SCENES[sc].steps[si],o=st[2]||{},s=(performance.now()-t0)/1000;EARTH.draw(cx,st,s,Math.floor(performance.now()/120));if(!o.say&&!o.tap&&s>Math.max(st[1],o.nar&&!o.quick?4.4:0)+(o.quick?0:.2))next()}requestAnimationFrame(loop)}
+show();loop();
+</script></body></html>

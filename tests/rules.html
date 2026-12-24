@@ -32,6 +32,8 @@
 <script src="../data/families.js"></script>
 <script src="../data/similar.js"></script>
 <script src="../js/app.js"></script>
+<script src="../js/earth.js"></script>
+<script src="../js/earth-game.js"></script>
 <script>
 (async () => {
   const out = document.getElementById("out"); let pass = 0, fail = 0;
@@ -159,6 +161,22 @@
     reset(); ensureToday(); learn(S.today.v1); S.today.done[0] = true; { const d = UNITS.hackers[1].ids.slice(0, 4); d.forEach(x => S.words[x] = { seen: true, s: 1, due: t0, wr: 0 }) }
     check("到期不到 10 個：用今天學的字補到 15 題", deadRound().length, 15);
     play(2); check("到期不到 10 個：做完一回就清乾淨", S.today.done[2], true);
+
+    sec("地球");
+    const six = STOPS.slice(1, 7).map(x => x.id), all1240 = bankIds("hackers"), seenN = n => { all1240.slice(0, n).forEach(x => S.words[x] = { seen: true, s: 1, due: t0 + 9, wr: 0, t: 1 }) };
+    reset(); seenN(1049); S.visited = six.slice(); check("1049 個字：還不能去地球", pendingLanding(), null);
+    seenN(1050); check("1050 個字：出發去地球", pendingLanding(), "e-land");
+    check("Hackers 的六站", [0, 1, 2, 3, 4, 5].map(earthMark), [1050, 1088, 1126, 1164, 1202, 1240]);
+    S.visited = six.slice(0, 5); check("還有星球沒拜訪：先去那顆星球", pendingLanding(), "geo");
+    S.visited = [...six, "e-land"]; S.earthLog = { land: { d: t0, n: 1050 } }; check("剛到地球：還沒到下一站", pendingLanding(), null);
+    seenN(1200); check("一次學很多：也是先到下一站，不會跳過", pendingLanding(), "e-mount");
+    S.visited.push("e-mount"); S.earthLog.mount = { d: t0, n: 1200 }; check("同一天沒有再學新字：不會連走兩站", pendingLanding(), null);
+    S.earthLog.mount.d = t0 - 1; check("隔一天：可以再走一站", pendingLanding(), "e-roses");
+    const atDesert = exam => { reset(exam ? { exam } : {}); if (!exam) S.profile.exam = null; seenN(1240); S.visited = [...six, ...ESTOPS.slice(0, 6).map(x => "e-" + x)]; S.earthLog = { desert: { d: t0 - 7, n: 1240 } }; return pendingLanding() };
+    check("在沙漠、還沒考試：井還沒出現", atDesert(t0 + 1), null); check("考試當天：走到井", atDesert(t0), "e-well");
+    check("沒有考試日期、沙漠裡的夕陽不到 7 次：還沒", [atDesert(0), wellLeft()], [null, 7]);
+    S.sunsets = [1, 2, 3, 4, 5, 6, 7].map(d => t0 - 8 + d); check("看滿 7 次夕陽：走到井", pendingLanding(), "e-well");
+    S.visited.push("e-well"); check("走過井：留在沙漠，故事不重走", [pendingLanding(), earthAt()], [null, 5]);
 
     sec("二、活火山");
     reset(); ensureToday(); { const first = S.today.v1.slice(); play(0, 8); startSession(0);
