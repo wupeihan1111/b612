@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-25 · 地球版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-25 · 小花版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -61,9 +61,17 @@ function earthLog(id) { return (S.earthLog || {})[id] || { d: today(), n: seenCo
 // The well: on the day of the exam. Without an exam (or when it was over before he reached the desert): after seven sunsets there.
 const WELL_DAYS = 7;
 function wellLeft() { const d = earthLog("desert").d, E = examDay(); return E && E >= d ? Math.max(0, E - today()) : Math.max(0, WELL_DAYS - S.sunsets.filter(x => x >= d).length) }
+// Short meetings on the road, halfway between two stops: the flower with three petals before the mountain, the pill
+// seller before the desert, as in the book. Whoever is already past that point meets them the next time he moves on.
+const ROADSIDE = [{ id: "petal", leg: 0, name: "三片花瓣的花" }, { id: "pills", leg: 4, name: "賣止渴藥的人" }];
+function pendingRoadside() {
+  const at = earthAt(), n = seenCount();
+  const m = ROADSIDE.find(r => !S.visited.includes("e-" + r.id) && (at > r.leg || (at === r.leg && n >= (earthMark(r.leg) + earthMark(r.leg + 1)) / 2 && n > earthLog(ESTOPS[at]).n)));
+  return m ? "e-" + m.id : null;
+}
 function pendingEarth() {
   if (!onEarth()) return null;
-  const at = earthAt();
+  const at = earthAt(), road = pendingRoadside(); if (road) return road;
   if (at === 5) return !wellDone() && !wellLeft() ? "e-well" : null;
   // one stop at a time: some new word must have been learned since the last arrival, or a day must have passed
   const last = earthLog(ESTOPS[at]), n = seenCount();
@@ -1160,6 +1168,7 @@ function render() {
   cancelAnimationFrame(anim); anim = null; anims.spin = 0;
   ensureToday();
   setTimeout(musicSync, 0);
+  app.classList.toggle("cine", ["scene", "fly", "land"].includes(view));   // little films sit in the middle of the screen (author, 12/26)
   VIEWS[view]();
 }
 function skyStage() { return S.today.done.filter(Boolean).length }
@@ -1654,7 +1663,7 @@ function renderResult() {
     <canvas width="24" height="18" style="width:56px;height:42px;flex:none" id="fox"></canvas>
     <p style="font-size:14px">小王子說：${esc(talk)}${r.wrong && stage < 3 ? `（${r.wrong} 個字明天再見）` : ""}</p>
   </div>
-  ${pend ? `<p class="note center">${pend.startsWith("e-") ? (E ? "前面的風景，好像不一樣了⋯⋯" : "地球就在前面⋯⋯") : "小王子的旅程走到了新的星球⋯⋯"}</p>` : ""}
+  ${pend ? `<p class="note center">${pend.startsWith("e-") ? (ROADSIDE.some(q => pend === "e-" + q.id) ? "路上好像有誰⋯⋯" : E ? "前面的風景，好像不一樣了⋯⋯" : "地球就在前面⋯⋯") : "小王子的旅程走到了新的星球⋯⋯"}</p>` : ""}
   ${more && !pend ? `<button class="btn gold center" id="again">${E ? "繼續找" : r.kind === 3 ? "再拔" : "繼續清"} ${Math.min(more, r.kind === 3 ? 15 : ROUND)} ${E ? "個" : "棵"}</button>` : ""}
   <button class="btn ${more && !pend ? "" : "gold "}center" id="home">${pend ? (E ? "繼續往前走" : pend === "e-land" ? "出發去地球" : "出發，前往新的星球") : E ? "回到" + EARTH_NAMES[earthAt()] : "回到 B612"}</button>`;
   if (r.nightNow) { if (E) earthEve = true; else anims.dome = { t0: performance.now() + 500 }; r.nightNow = false }

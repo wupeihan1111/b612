@@ -1,8 +1,14 @@
-/* 地球篇的動畫（草稿，還沒接進 B612；預覽：tests/earth.html；腳本：docs/EARTH.md）
+/* 地球篇的動畫（由 js/earth-game.js 播放；單看動畫：tests/earth.html；腳本：docs/EARTH.md）
    Uses SPR, PAL, spr, sprCanvas, seeded, W and H from app.js. Every shot is draw(ctx, p, k, n):
    p goes 0 → 1 over the shot and then stays at 1, k counts frames (about 8 a second), n is the shot's own number. */
 const EARTH = (() => {
   const S2 = {
+    // the little flower with three petals (chapter 18) and the man who sells pills against thirst (chapter 23)
+    petal: ["....www....", "...wwWww...", "...wwWww...", "....wWw....", ".www.Y.www.", "wwwWYYYWwww", "wwWW.Y.WWww", ".ww..l..ww.", ".....l.....", ".ll..l.....", "..llll.lll.", ".....lll...", ".....l....."],
+    seller: ["...dddd...", "...dddd...", "..dddddd..", "...ssss...", "...esse...", "...bbbb...", "..RRssRR..", ".RRRFFRRR.", ".RRRFFRRR.", ".sRRFFRRs.", "..RRRRRR..", "..kk..kk..", "..kk..kk..", "..bb..bb.."],
+    camel: [".......kk", "..kk...kk", ".kkkk..k.", "kkkkkkkk.", ".kkkkkk..", ".k.kk.k..", ".k.k..k.."],
+    walker: [".kk.", ".kk.", "kkkk", "kkkk", ".kk.", ".k.k"],
+    jar: [".tt.", "cccc", "cFFc", "cFFc", "cccc"],
     snake: [".hh......", "hehh.....", ".hhh.....", "..hh...hh", "..hhhhhh.", "...hhhh.."],
     coil: ["..HHH..", ".H...H.", "..HHH.."],
     pilot: ["..tttt..", ".tttttt.", ".tkssk..", "..ssss..", ".nnnnnn.", "nnnFFnnn", "nnnnnnnn", ".nnnnnn.", ".nnnnnn.", "..kk.kk.", "..kk.kk.", "..bb.bb."],
@@ -316,6 +322,30 @@ const up = Math.round(26 * cl(p * 2 - 1));   // the lid seen from inside, once i
       if (n === 0) { if (p > .25) { if ((k >> 1) % 6 === 0) star(c, 72, gy - 3, true, "#f7dd5a"); stand(c, S2.coil, 74, gy) } }
       else { const w = (k >> 2) % 2; stand(c, S2.snake, 74 + w, gy); if (k % 14 < 2) box(c, 74 + w - 6, gy - 4, 2, 1, "#e0556e") }
     },
+    // the next morning, on the way to the mountain
+    cross(c, p, k) {
+      sky(c, DAWN, 66); disc2(c, 20, 40 - ease(p) * 14, 7, "#fff1b0"); ground(c, dune1, GOLD[0], GOLD[1]); ground(c, dune2, GOLD[2], GOLD[3], GOLD[4]);
+      const x = 8 + p * 42; prints(c, 2, x - 14, y => dune2(y) + 1, "#b07f45", 5); stand(c, CASE9, x - 12, dune2(x - 12) + 5); stand(c, p < 1 ? walkSpr(k) : SPR.prince, x, dune2(x) + 5); if (p > .55) { c.globalAlpha = seg(p, .55, .8); stand(c, S2.petal, 80, dune2(80) + 6); c.globalAlpha = 1 }
+    },
+    // n 0 the two of them, 1 she remembers a caravan, 2 the wind carries people away
+    petal(c, p, k, n) {
+      sky(c, DAWN, 66); disc2(c, 20, 26, 7, "#fff1b0"); ground(c, dune1, GOLD[0], GOLD[1]);
+      if (n) {
+        const who = [S2.walker, S2.walker, S2.camel, S2.walker, S2.walker, S2.camel, S2.walker, S2.walker];
+        who.forEach((q, i) => {
+          const x0 = (n === 1 ? -26 + ease(p) * 26 : 0) + 10 + i * 12, w = n === 2 ? ease(seg(p, .1 + i * .06, .5 + i * .06)) : 0, a = n === 1 ? seg(p, 0, .4) : 1 - w; if (a <= 0) return;
+          c.globalAlpha = a * .75; stand(c, shade(q, "T"), x0 + w * 34, dune1(x0) - (k + i) % 4 * (n === 1 && p < 1 ? .4 : 0) - w * (16 + i % 3 * 7)); c.globalAlpha = 1;
+        });
+        if (n === 2 && p < 1) for (let i = 0; i < 7; i++) { const x = (k * 7 + i * 37) % 150 - 24; c.fillStyle = "rgba(255,255,255,.6)"; c.fillRect(x, 30 + i * 5, 10 + i % 3 * 4, 1) }
+      }
+      ground(c, dune2, GOLD[2], GOLD[3], GOLD[4]); prints(c, 2, 34, y => dune2(y) + 1, "#b07f45", 5); stand(c, CASE9, 38, dune2(38) + 5); stand(c, k % 40 < 2 ? SPR.prince2 : SPR.prince, 50, dune2(50) + 5);
+      const sway = n === 2 && p < 1 ? k % 4 < 2 ? 1 : 0 : k % 16 < 4 ? 1 : 0; const fy = Math.round(dune2(80)) + 6; S2.petal.forEach((rw, j) => { const o = j < 8 ? sway : 0;[...rw].forEach((ch, i) => { if (ch !== ".") box(c, 75 + i + o, fy - 12 + j, 1, 1, PAL[ch]) }) });
+    },
+    petalBye(c, p, k) {
+      sky(c, DAY, 66); disc2(c, 24, 14, 6, "#fff3c0"); c.save(); c.beginPath(); c.rect(56, 0, 56, H); c.clip(); for (let x = 60; x < W; x++) { const y = 26 + Math.abs(x - 92) * 1.15 + (x >> 2) % 2 * 2; box(c, x, y, 1, 50, x < 92 ? "#93a7c4" : "#7488aa"); if (y < 36) box(c, x, y, 1, 4 + x % 3, "#f2f6ff") } c.restore();
+      ground(c, dune1, GOLD[0], GOLD[1]); ground(c, dune2, GOLD[2], GOLD[3], GOLD[4]); stand(c, S2.petal, 22, dune2(22) + 6);
+      const x = 40 + p * 46; prints(c, 30, x - 14, y => dune2(y) + 1, "#b07f45", 5); stand(c, CASE9, x - 12, dune2(x - 12) + 5); stand(c, p < 1 ? walkSpr(k) : SPR.prince, x, dune2(x) + 5);
+    },
     climb(c, p, k) {
       sky(c, DAY); disc2(c, 92, 14, 5, "#fff0b8"); ridge(c, "#93a7c4", 30, 9, 2); ridge(c, "#7488aa", 44, 12, 5);
       const peak = x => 84 - Math.max(0, 74 - Math.abs(x - 62) * 1.55) + (Math.floor(x / 4) % 2) * 2; for (let x = 0; x < W; x++) { const y = Math.round(peak(x)); if (y >= H) continue; box(c, x, y, 1, H - y, x < 62 ? "#8791a6" : "#5f6880"); if (y < 28) box(c, x, y, 1, 4 + x % 3, "#f2f6ff"); if ((x * 7) % 11 === 0) box(c, x, y + 9, 1, 7, x < 62 ? "#727c92" : "#4f576d") }
@@ -355,6 +385,32 @@ const up = Math.round(26 * cl(p * 2 - 1));   // the lid seen from inside, once i
       for (let i = 0; i < 4; i++) { const x = ((i * 41 - t * 1.6) % 164 + 164) % 164 - 20; if (dry < .7) put(c, SPR.tree, x, 48); else { box(c, x, 54, 3, 9, "#7c9a52"); box(c, x - 2, 56, 2, 3, "#7c9a52") } }
       const fr = "#5e3a30", fd = "#452a26"; box(c, 0, 0, W, 9, fr); box(c, 0, 62, W, 22, fr); box(c, 0, 0, 8, H, fr); box(c, 104, 0, 8, H, fr); box(c, 54, 9, 4, 53, fr); [[8, 9, 46], [58, 9, 46]].forEach(([x, y, w]) => { box(c, x, y, w, 1, fd); box(c, x, y, 1, 53, fd) }); box(c, 0, 62, W, 2, "#7d5040"); for (let i = 0; i < 9; i++) box(c, i * 13, 70, 1, 14, fd);
       const j = k % 8 < 4 ? 0 : 1; put(c, S2.child, 76, 48 + j); box(c, 79, 49 + j - 4, 3, 1, "rgba(255,255,255,.6)"); put(c, S2.sit, 24, 60 - 7 + j);
+    },
+    // his little stall by the road: jars under a striped roof, and a sign with a pill on it
+    stall(c, ox, gy, k) {
+      const b = (x, y, w, h, col) => box(c, x + ox, y + gy, w, h, col); b(0, -34, 2, 34, "#5a3a24"); b(38, -34, 2, 34, "#5a3a24");
+      for (let i = 0; i < 11; i++) { b(-2 + i * 4, -38, 4, 6, i % 2 ? "#fff1dc" : "#e0556e"); b(-2 + i * 4, -32, 4, 1, i % 2 ? "#d8c7ac" : "#a83a52") } b(-2, -39, 44, 1, "#a83a52");
+      b(0, -13, 40, 3, "#9c6c46"); b(0, -13, 40, 1, "#c79a5e"); b(2, -10, 36, 10, "#7a5236"); for (let i = 0; i < 4; i++) b(2 + i * 9, -10, 1, 10, "#5a3a24");
+      b(12, -10, 13, 9, "#fff1dc"); [[14, -7, 5, 3, "#e0556e"], [19, -7, 4, 3, "#5aa9e6"], [15, -8, 4, 5, "#e0556e"], [19, -8, 3, 5, "#5aa9e6"], [16, -7, 2, 1, "#ffb3c0"]].forEach(q => b(...q));
+      [4, 10, 31].forEach(x => put(c, S2.jar, x + ox, gy - 18)); if (k % 20 < 5) star(c, ox + 6, gy - 17, true, "#fff");
+    },
+    // n 0 he walks up, 1 they talk, 2 the prince thinks of a well
+    pills(c, p, k, n) {
+      sky(c, GOLDSKY, 66); disc2(c, 16, 30, 7, "#fff1b0"); ground(c, dune1, GOLD[0], GOLD[1]); ground(c, dune2, GOLD[2], GOLD[3], GOLD[4]);
+      stand(c, S2.seller, 85, 66, true); D.stall(c, 62, 78, k);
+      const x = n === 0 ? 4 + ease(p) * 32 : 36, wk = n === 0 && p < 1; stand(c, CASE9, x - 12, 79); stand(c, wk ? walkSpr(k) : k % 40 < 2 ? SPR.prince2 : SPR.prince, x, 79);
+      if (n === 2) { const q = ease(seg(p, .1, .6)); [[36, 58, 1.5, 0], [34, 53, 2.5, .15]].forEach(([a, b, r, at]) => { if (p > at) ring(c, a, b, r, "rgba(255,248,230,.8)") }); if (q > .05) dreamClip(c, 30, 29, 20 * q, () => { box(c, 0, 0, W, H, "#1b2350"); stars(c, k, 70, 48); box(c, 0, 42, W, 20, "#5d5c8a"); stand(c, S2.well, 30, 43) }) }
+    },
+    // the minutes the pills save: the hand goes round and the saved time lights up, 53 of 60
+    minutes(c, p, k) {
+      sky(c, GOLDSKY); const cx = 56, cy = 42, q = ease(seg(p, .1, .85)) * 53; disc2(c, cx, cy, 33, "#7a5236"); disc2(c, cx, cy, 31, "#c79a5e"); disc2(c, cx, cy, 29, "#fff1dc");
+      for (let y = -25; y <= 25; y++) for (let x = -25; x <= 25; x++) { const d = Math.hypot(x, y), m = (Math.atan2(x, -y) / 6.2832 * 60 + 60) % 60; if (d < 25.5 && d > 13 && m < q) box(c, cx + x, cy + y, 1, 1, "#f2c14e") }
+      for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; box(c, cx + Math.cos(a) * 27 - (i % 3 ? 0 : 1), cy + Math.sin(a) * 27 - (i % 3 ? 0 : 1), i % 3 ? 1 : 3, i % 3 ? 1 : 3, "#5a3a24") }
+      const a = q / 60 * 6.283 - 1.571; for (let r = 0; r < 24; r += .5) box(c, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2, 2, "#2a2440"); disc2(c, cx, cy, 2, "#e0556e");
+    },
+    pillsBye(c, p, k) {
+      sky(c, sky2(GOLDSKY, DUSK, ease(p) * .8), 66); disc2(c, 84, 44 + p * 12, 8, "#ffd98a"); const g = blend(GOLD, DUSKSAND, ease(p) * .8); ground(c, dune1, g[0], g[1]); ground(c, dune2, g[2], g[3], g[4]); D.stall(c, -16 - p * 8, 76, 9);
+      const x = 44 + p * 44; prints(c, 36, x - 14, y => dune2(y) + 2, "#9b6549", 5); stand(c, CASE9, x - 12, dune2(x - 12) + 6); stand(c, p < 1 ? walkSpr(k) : SPR.prince, x, dune2(x) + 6);
     },
     plane(c, p, k, days = 0) {
       const t = cl(days / 9); desert(c, sky2(DUSK, NIGHT, t), k, blend(DUSKSAND, NSAND, t), Math.round(t * 60)); if (t < .4) disc2(c, 18, 52 + t * 30, 7, "#ffd98a"); ground(c, dune1, blend(DUSKSAND, NSAND, t)[0], blend(DUSKSAND, NSAND, t)[1]); ground(c, dune2, blend(DUSKSAND, NSAND, t)[2], blend(DUSKSAND, NSAND, t)[3], blend(DUSKSAND, NSAND, t)[4]);
@@ -405,42 +461,50 @@ const up = Math.round(26 * cl(p * 2 - 1));   // the lid seen from inside, once i
   function dreamClip(c, x, y, r, fn) { c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); fn(); c.restore(); c.strokeStyle = "rgba(255,240,255,.9)"; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke() }
   function dreamEdge(c, k) { const cols = ["240,225,255", "215,232,255", "255,225,236"]; for (let i = 0; i < 30; i++) { const a = i / 30 * 6.283, x = 56 + Math.cos(a) * 59, y = 42 + Math.sin(a) * 45, r = 7 + Math.sin(k * .15 + i * 1.7) * 1.5 + i % 3; c.fillStyle = `rgba(${cols[i % 3]},.45)`; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill() } }
 
-  /* Steps: [shot, seconds, extras]. say = a character speaks (waits for a tap); nar = narration that floats up;
+  /* Steps: [shot, seconds, extras]. say = a character speaks (waits for a tap); nar = narration that floats up, y = its height in % (author, 12/26: in the empty part of the picture, never over a face; \n breaks a line where the meaning breaks), nd = seconds the narration stays (the mountain: gone before he reaches the top);
      echo = the call comes back fainter. A step with neither goes on by itself. */
   const P = "小王子", A = "飛行員";
   const SCENES = [
     { id: "land", name: "1 出發和降落", steps: [
-      ["cab", 4.4, { n: 0, nar: "有一天晚上，架子上的地球儀，自己轉了起來。", y: 3 }], ["globeStop", 4.4, { nar: "它越轉越慢，越轉越慢⋯⋯停住了。", y: 3 }],
+      ["cab", 4.4, { n: 0, nar: "有一天晚上，\n架子上的地球儀，自己轉了起來。", y: 22 }], ["globeStop", 4.4, { nar: "它越轉越慢，越轉越慢⋯⋯停住了。", y: 80 }],
       ["cab", 1, { n: 3, say: P, t: "地理學家說過：「去地球看看吧，它的名聲很好。」" }],
-      ["cab", 5, { n: 1, nar: "他拉開最下面的抽屜，拿出一只空皮箱。", y: 3, drawer: 1 }], ["cab", 1, { n: 2, say: P, t: "路上遇見的東西，就裝在這裡面，帶著一起走。" }],
-      ["leave", 3.2], ["near", 3.6, { nar: "地球不是一顆普通的星球。它好大，大得看不見邊。" }], ["clouds", 3.6], ["fall", 4],
+      ["cab", 5, { n: 1, nar: "他拉開最下面的抽屜，\n拿出一只空皮箱。", y: 22, drawer: 1 }], ["cab", 1, { n: 2, say: P, t: "路上遇見的東西，就裝在這裡面，帶著一起走。" }],
+      ["leave", 3.2], ["near", 3.6, { nar: "地球不是一顆普通的星球。\n它好大，大得看不見邊。", y: 73 }], ["clouds", 3.6], ["fall", 4],
       ["snake", 2.5, { n: 0, say: P, t: "這裡是地球嗎？怎麼一個人都沒有。" }], ["snake", 1, { n: 1, say: "蛇", t: "這裡是沙漠，沙漠裡沒有人。地球很大。" }],
       ["snake", 1, { n: 1, say: P, t: "沙漠裡，有一點孤單。" }], ["snake", 1, { n: 1, say: "蛇", t: "在人群裡，也一樣會孤單。你為什麼來這裡？" }],
       ["snake", 1, { n: 1, say: P, t: "我跟一朵花吵架了。" }], ["snake", 1, { n: 1, say: "蛇", t: "哪一天你很想家，就回來找我。我可以幫你。" }]] },
+    { id: "petal", name: "路上 三片花瓣的花", steps: [
+      ["cross", 5, { nar: "天亮了，他一個人走過沙漠。", y: 18 }], ["petal", 1, { n: 0, say: P, t: "你好。請問，人都在哪裡？" }],
+      ["petal", 4, { n: 1, say: "小花", t: "人嗎？好多年前，我看過一隊人走過去。大概有六、七個吧。" }], ["petal", 4, { n: 2, say: "小花", t: "可是不知道去哪裡找他們。他們沒有根，風一吹，就到處走。" }],
+      ["petal", 1, { n: 0, say: P, t: "沒有根，一定很辛苦。再見了。" }], ["petalBye", 5, { nar: "他跟小花說再見，\n往遠遠的高山走去。", y: 14 }]] },
     { id: "mount", name: "2 高山", steps: [
-      ["climb", 5, { nar: "他爬上一座很高的山，想一眼看見所有的人。", y: 58 }], ["echo", 3, { say: P, t: "你好！", echo: "你好⋯⋯" }], ["echo", 3, { say: P, t: "有人嗎？當我的朋友吧，我好孤單。", echo: "我好孤單⋯⋯" }],
+      ["climb", 7, { nd: 4.4, nar: "他爬上一座很高的山，\n想一眼看見所有的人。", y: 11 }], ["echo", 3, { say: P, t: "你好！", echo: "你好⋯⋯" }], ["echo", 3, { say: P, t: "有人嗎？當我的朋友吧，我好孤單。", echo: "我好孤單⋯⋯" }],
       ["echo", 1, { say: P, t: "這裡的人只會重複別人的話。我的玫瑰，總是她先開口。" }]] },
     { id: "roses", name: "3 玫瑰園", steps: [
-      ["roses", 5.5, { nar: "他走到一座花園。裡面的花，每一朵都跟她一樣。" }], ["rosesEnd", 1, { say: P, t: "她說過，全宇宙只有她一朵。" }], ["rosesEnd", 1, { say: P, t: "原來我擁有的，只是一朵普通的花⋯⋯" }]] },
+      ["roses", 5.5, { nar: "他走到一座花園。\n裡面的花，每一朵都跟她一樣。", y: 12 }], ["rosesEnd", 1, { say: P, t: "她說過，全宇宙只有她一朵。" }], ["rosesEnd", 1, { say: P, t: "原來我擁有的，只是一朵普通的花⋯⋯" }]] },
     { id: "wheat", name: "4 麥田", steps: [
       ["wheat", 1, { n: 1, say: "狐狸", t: "我不能跟你玩，我還沒有被馴養。" }], ["wheat", 1, { n: 1, say: P, t: "馴養是什麼意思？" }], ["wheat", 1, { n: 1, say: "狐狸", t: "就是建立關係。每天來，坐近一點點。" }],
-      ["day", 1.6, { n: 1, nar: "第一天", quick: 1 }], ["day", 2.8, { n: 2, nar: "第二天", quick: 1 }], ["day", 2.8, { n: 3, nar: "第三天", quick: 1 }], ["day", 2.8, { n: 4, nar: "第四天", quick: 1 }], ["manyDays", 5, { nar: "一天，又一天。" }],
+      ["day", 1.6, { n: 1, nar: "第一天", y: 11, quick: 1 }], ["day", 2.8, { n: 2, nar: "第二天", y: 11, quick: 1 }], ["day", 2.8, { n: 3, nar: "第三天", y: 11, quick: 1 }], ["day", 2.8, { n: 4, nar: "第四天", y: 11, quick: 1 }], ["manyDays", 5, { nar: "一天，又一天。", y: 11 }],
       ["wheat", 1, { n: 5, say: "狐狸", t: "你花在玫瑰身上的時間，讓她變得這麼重要。" }], ["wheat", 1, { n: 5, say: "狐狸", t: "用心才看得清楚。重要的東西，眼睛看不見。" }],
       ["wheat", 1, { n: 5, say: "狐狸", t: "你看這片麥田。我不吃麵包，麥子對我本來一點意義也沒有。" }], ["wheat", 1, { n: 7, say: "狐狸", t: "可是你的頭髮是金色的，跟麥子一樣。" }], ["wheat", 1, { n: 8, say: "狐狸", t: "以後看到金色的麥子，我就會想起你。連風吹過麥田的聲音，我都會喜歡。" }], ["wheat", 3.5, { n: 6 }]] },
     { id: "train", name: "5 火車", steps: [
       ["rails", 5], ["rails", 5, { say: P, t: "他們在追什麼？" }], ["rails", 5, { say: "扳道員", t: "什麼也沒追。他們在裡面睡覺、打呵欠。" }],
-      ["window", 1, { n: 0, say: P, t: "只有小孩知道自己在找什麼。" }], ["ride", 5, { nar: "窗外的綠色，慢慢變成了沙子的顏色。" }]] },
+      ["window", 1, { n: 0, say: P, t: "只有小孩知道自己在找什麼。" }], ["ride", 5, { nar: "窗外的綠色，\n慢慢變成了沙子的顏色。", y: 16 }]] },
+    { id: "pills", name: "路上 賣止渴藥的人", steps: [
+      ["pills", 5, { n: 0, nar: "火車走遠了。\n路邊有一個人在賣藥。", y: 14 }], ["pills", 1, { n: 1, say: "賣藥的人", t: "這是止渴的藥。一個星期吃一顆，就不用喝水了。" }], ["pills", 1, { n: 1, say: P, t: "為什麼要賣這個？" }],
+      ["minutes", 3.5, { say: "賣藥的人", t: "可以省時間呀。專家算過，一個星期能省下 53 分鐘。" }], ["pills", 1, { n: 1, say: P, t: "省下來的 53 分鐘，要做什麼呢？" }], ["pills", 1, { n: 1, say: "賣藥的人", t: "想做什麼，就做什麼。" }],
+      ["pills", 2.5, { n: 2, say: P, t: "如果是我，我會慢慢地走，走向一口井。" }], ["pillsBye", 5, { nar: "他沒有買藥，慢慢走進了沙漠。", y: 18 }]] },
     { id: "desert", name: "6 沙漠", steps: [
       ["plane", 1, { n: 0, say: A, t: "我的飛機壞了，水也快喝完了。" }], ["plane", 1, { n: 0, say: P, t: "我也渴了。我們去找一口井吧。" }], ["plane", 1, { n: 0, say: A, t: "在這麼大的沙漠裡找井？" }],
-      ["plane", 1, { n: 0, say: P, t: "沙漠這麼美，是因為某個地方藏著一口井。" }], ["trek", 6, { nar: "每天清完，就多一排腳印。天色慢慢變深。" }]] },
+      ["plane", 1, { n: 0, say: P, t: "沙漠這麼美，是因為某個地方藏著一口井。" }], ["trek", 6, { nar: "每天清完，就多一排腳印。\n天色慢慢變深。", y: 18 }]] },
     { id: "well", name: "結局 井", steps: [
-      ["walkNight", 5, { nar: "他們走了一整夜。天快亮的時候，看見了一口井。" }], ["well", 1, { n: 0, tap: "點一下，拉繩子", hush: 1 }], ["well", 1.6, { n: 1, tap: "再拉一次", creak: 1, hush: 1 }], ["well", 1.6, { n: 2, tap: "再一次！", creak: 1, hush: 1 }], ["well", 1.6, { n: 3, say: P, t: "你聽，我們把井叫醒了，它在唱歌。", creak: 1 }],
-      ["water", 5.5, { nar: "水面映出天空。亮著的，都是你自己點亮的星星。", y: 72 }], ["water", 1, { hold: 1, say: A, t: "這水真甜。" }], ["water", 1, { hold: 1, say: P, t: "因為我們走了一整夜，因為你自己拉起了繩子。" }],
-      ["sunrise", 5, { nar: "你走了 41 天，認識了 1240 個字，點亮了 386 顆星。", nums: 1, y: 45 }], ["sunrise", 1, { hold: 1, say: P, t: "去吧。你要的水，已經在你心裡了。", last: 1 }]] },
+      ["walkNight", 5, { nar: "他們走了一整夜。\n天快亮的時候，看見了一口井。", y: 20 }], ["well", 1, { n: 0, tap: "點一下，拉繩子", hush: 1 }], ["well", 1.6, { n: 1, tap: "再拉一次", creak: 1, hush: 1 }], ["well", 1.6, { n: 2, tap: "再一次！", creak: 1, hush: 1 }], ["well", 1.6, { n: 3, say: P, t: "你聽，我們把井叫醒了，它在唱歌。", creak: 1 }],
+      ["water", 5.5, { nar: "水面映出天空。\n亮著的，都是你自己點亮的星星。", y: 72 }], ["water", 1, { hold: 1, say: A, t: "這水真甜。" }], ["water", 1, { hold: 1, say: P, t: "因為我們走了一整夜，因為你自己拉起了繩子。" }],
+      ["sunrise", 5, { nar: "你走了 41 天，\n認識了 1240 個字，點亮了 386 顆星。", nums: 1, y: 42 }], ["sunrise", 1, { hold: 1, say: P, t: "去吧。你要的水，已經在你心裡了。", last: 1 }]] },
     { id: "bye", name: "尾聲 離別和夢", steps: [
-      ["wall", 1, { say: P, t: "我的星星，今晚剛好在我們頭頂上。" }], ["wall", 3, { n: 1, say: P, t: "以後你看星星，會覺得每一顆都在笑，因為我在其中一顆上面笑。" }], ["alone", 5.5, { nar: "他想回去找他的玫瑰。可是路太遠了，他沒辦法帶著身體一起走。" }],
-      ["down", 6, { nar: "他像一棵樹，輕輕地倒下。沙地很軟，連一點聲音都沒有。" }], ["bubble", 4.5], ["home", 5, { nar: "她是他澆過水、陪過的那一朵。" }], ["home", 1, { hold: 1, say: "玫瑰", t: "你回來了。" }],
-      ["listen", 5.5, { nar: "從此以後，飛行員總喜歡在夜裡聽星星。" }], ["wake", 7, { nar: "天亮了。沙漠還很長，他拍拍身上的沙，繼續往前走。" }]] },
+      ["wall", 1, { say: P, t: "我的星星，今晚剛好在我們頭頂上。" }], ["wall", 3, { n: 1, say: P, t: "以後你看星星，會覺得每一顆都在笑，因為我在其中一顆上面笑。" }], ["alone", 5.5, { nar: "他想回去找他的玫瑰。可是路太遠了，\n他沒辦法帶著身體一起走。", y: 36 }],
+      ["down", 6, { nar: "他像一棵樹，輕輕地倒下。\n沙地很軟，連一點聲音都沒有。", y: 36 }], ["bubble", 4.5], ["home", 5, { nar: "她是他澆過水、陪過的那一朵。" }], ["home", 1, { hold: 1, say: "玫瑰", t: "你回來了。" }],
+      ["listen", 5.5, { nar: "從此以後，\n飛行員總喜歡在夜裡聽星星。", y: 48 }], ["wake", 7, { nar: "天亮了。沙漠還很長，\n他拍拍身上的沙，繼續往前走。", y: 37 }]] },
   ];
   D.rosesEnd = (c, p, k) => D.roses(c, 1, k); D.ride = (c, p, k) => D.window(c, p, k, ease(p)); D.trek = (c, p, k) => D.plane(c, p, k, 1 + Math.floor(p * 8));
   return { D, drawer, CART0, S2, SCENES, camp, route, cartBack, leather, leatherOn, STARS, MILKY, setBank(id) { bank = id }, TEXT, GIFTS, CASE, CASE_AT, dayLine, suitcase, otherX, draw(c, step, sec, k) { const [shot, dur, o = {}] = step, p = o.hold ? 1 : cl(sec / dur); c.imageSmoothingEnabled = false; c.lineWidth = 1; D[shot](c, p, k, o.n); return p } };

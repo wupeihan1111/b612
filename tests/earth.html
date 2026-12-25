@@ -5,7 +5,7 @@
 #app,#toast{display:none!important}
 #pv{max-width:480px;margin:0 auto;padding:14px 16px 40px;display:flex;flex-direction:column;gap:12px}
 #stage{position:relative;cursor:pointer}#stage .scene{cursor:pointer}
-#nar{position:absolute;left:0;right:0;top:9%;padding:0 22px;text-align:center;font-size:17px;line-height:1.7;color:#fff;text-shadow:0 0 6px #0a0d24,0 1px 3px #0a0d24,0 0 14px #0a0d24;pointer-events:none}
+#nar{position:absolute;left:0;right:0;top:9%;padding:0 10px;white-space:pre-line;text-align:center;font-size:17px;line-height:1.7;color:#fff;text-shadow:0 0 6px #0a0d24,0 1px 3px #0a0d24,0 0 14px #0a0d24;pointer-events:none}
 #nar.go{animation:nar var(--d) ease both}@keyframes nar{0%{opacity:0;transform:translateY(12px)}22%{opacity:1;transform:none}82%{opacity:1}100%{opacity:0}}
 .ec{position:absolute;color:#fff;text-shadow:0 0 6px #33415f,0 1px 2px #33415f;pointer-events:none;animation:ec 2.6s ease both}@keyframes ec{0%{opacity:0;transform:translateX(-8px)}30%{opacity:var(--o)}100%{opacity:0;transform:translateX(12px)}}
 #talk2{min-height:96px}#tabs2{display:flex;flex-wrap:wrap;gap:8px}#tabs2 .btn{width:auto;padding:8px 10px;font-size:14px}#tabs2 .on{background:var(--gold);color:#2a1d08}
@@ -19,7 +19,7 @@
 <script>
 const $id=i=>document.getElementById(i),cx=$id("cv").getContext("2d");let sc=+(new URLSearchParams(location.search).get("s")||0),si=0,t0=performance.now(),frozen=null;
 function creak(){whenAudio(ac=>{[0,.32,.7].forEach((d,i)=>{const t=ac.currentTime+d,o=ac.createOscillator(),g=ac.createGain();o.type="triangle";o.frequency.setValueAtTime(420+i*60,t);o.frequency.linearRampToValueAtTime(620+i*50,t+.22);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.04,t+.05);g.gain.exponentialRampToValueAtTime(.0001,t+.26);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.28)})})}
-function show(){const st=EARTH.SCENES[sc].steps[si],o=st[2]||{},n=$id("nar");t0=performance.now();n.className="";n.textContent=o.nar||"";n.style.top=(o.y||9)+"%";$id("ecs").innerHTML="";if(o.nar){void n.offsetWidth;n.style.setProperty("--d",(o.quick?st[1]:Math.max(st[1],4.4))+"s");n.className="go"}
+function show(){const st=EARTH.SCENES[sc].steps[si],o=st[2]||{},n=$id("nar");t0=performance.now();n.className="";n.textContent=o.nar||"";n.style.top=(o.y||40)+"%";$id("ecs").innerHTML="";if(o.nar){void n.offsetWidth;n.style.setProperty("--d",(o.quick?st[1]:Math.max(st[1],4.4))+"s");n.className="go"}
  if(o.echo)[0,1,2].forEach(i=>$id("ecs").insertAdjacentHTML("beforeend",`<span class="ec" style="--o:${.95-i*.3};left:${58+i*7}%;top:${12+i*13}%;font-size:${18-i*3}px;animation-delay:${.5+i*.7}s">${o.echo}</span>`));
  $id("talk2").innerHTML=o.say?`<span class="lab">${o.say}</span><span>${o.t}</span><span class="note">點這裡繼續 ▸</span>`:o.tap?`<span class="lab">${o.tap}</span><span class="note">點畫面或這裡</span>`:`<span class="note">動畫播放中，點一下跳過 ▸</span>`;
  clearTimeout(show.w);if(o.drawer)show.w=setTimeout(()=>EARTH.leather(false),1300);if(o.creak)creak();if(o.say&&!o.creak)babble(o.t.length);

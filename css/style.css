@@ -275,8 +275,13 @@ button.skycount{pointer-events:auto;cursor:pointer;border:0;font-family:inherit;
 .bubble.say{transform:none;top:auto;margin-bottom:8px}
 .bubble.say::after{left:var(--tail,50%)}
 .stage.tap,.stage.tap .scene{cursor:pointer}
-.nar{position:absolute;left:0;right:0;top:9%;padding:0 22px;text-align:center;font-size:17px;line-height:1.7;color:#fff;text-shadow:0 0 6px #0a0d24,0 1px 3px #0a0d24,0 0 14px #0a0d24;pointer-events:none}
+.nar{text-wrap:balance;position:absolute;left:0;right:0;top:40%;padding:0 10px;white-space:pre-line;text-align:center;font-size:17px;line-height:1.7;color:#fff;text-shadow:0 0 6px #0a0d24,0 1px 3px #0a0d24,0 0 14px #0a0d24;pointer-events:none}
 .nar.go{animation:nar var(--d) ease both}
 @keyframes nar{0%{opacity:0;transform:translateY(12px)}22%{opacity:1;transform:none}82%{opacity:1}100%{opacity:0}}
 .ec{position:absolute;color:#fff;text-shadow:0 0 6px #33415f,0 1px 2px #33415f;pointer-events:none;animation:ec 2.6s ease both}
 @keyframes ec{0%{opacity:0;transform:translateX(-8px)}30%{opacity:var(--o)}100%{opacity:0;transform:translateX(12px)}}
+/* little films: centred on the screen; the text box keeps its height and later parts keep their place, so the picture never jumps */
+#app.cine{min-height:100dvh;justify-content:center}
+.cine .dialog{min-height:152px}
+.cine #gift[hidden]{display:flex!important;visibility:hidden}
+.cine #fly[hidden]{display:block!important;visibility:hidden}

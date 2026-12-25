@@ -169,14 +169,24 @@
     check("Hackers 的六站", [0, 1, 2, 3, 4, 5].map(earthMark), [1050, 1088, 1126, 1164, 1202, 1240]);
     S.visited = six.slice(0, 5); check("還有星球沒拜訪：先去那顆星球", pendingLanding(), "geo");
     S.visited = [...six, "e-land"]; S.earthLog = { land: { d: t0, n: 1050 } }; check("剛到地球：還沒到下一站", pendingLanding(), null);
+    seenN(1068); check("還不到一半：路上沒遇到誰", pendingLanding(), null);
+    seenN(1069); check("走到高山的一半：遇見三片花瓣的花", pendingLanding(), "e-petal");
+    startScene("petal", true); endScene(); check("看完花的故事：還在同一站", [pendingLanding(), earthAt(), S.visited.includes("e-petal")], [null, 0, true]);
     seenN(1200); check("一次學很多：也是先到下一站，不會跳過", pendingLanding(), "e-mount");
     S.visited.push("e-mount"); S.earthLog.mount = { d: t0, n: 1200 }; check("同一天沒有再學新字：不會連走兩站", pendingLanding(), null);
     S.earthLog.mount.d = t0 - 1; check("隔一天：可以再走一站", pendingLanding(), "e-roses");
-    const atDesert = exam => { reset(exam ? { exam } : {}); if (!exam) S.profile.exam = null; seenN(1240); S.visited = [...six, ...ESTOPS.slice(0, 6).map(x => "e-" + x)]; S.earthLog = { desert: { d: t0 - 7, n: 1240 } }; return pendingLanding() };
+    S.visited = S.visited.filter(x => x !== "e-petal"); check("已經走過頭、沒看過花：下一次補看", pendingLanding(), "e-petal");
+    S.visited = [...six, "e-petal", ...ESTOPS.slice(0, 5).map(x => "e-" + x)]; S.words = {}; S.earthLog = { train: { d: t0, n: 1202 } }; seenN(1221); check("火車到沙漠的一半：遇見賣止渴藥的人", pendingLanding(), "e-pills");
+    const atDesert = exam => { reset(exam ? { exam } : {}); if (!exam) S.profile.exam = null; seenN(1240); S.visited = [...six, "e-petal", "e-pills", ...ESTOPS.slice(0, 6).map(x => "e-" + x)]; S.earthLog = { desert: { d: t0 - 7, n: 1240 } }; return pendingLanding() };
     check("在沙漠、還沒考試：井還沒出現", atDesert(t0 + 1), null); check("考試當天：走到井", atDesert(t0), "e-well");
     check("沒有考試日期、沙漠裡的夕陽不到 7 次：還沒", [atDesert(0), wellLeft()], [null, 7]);
     S.sunsets = [1, 2, 3, 4, 5, 6, 7].map(d => t0 - 8 + d); check("看滿 7 次夕陽：走到井", pendingLanding(), "e-well");
     S.visited.push("e-well"); check("走過井：留在沙漠，故事不重走", [pendingLanding(), earthAt()], [null, 5]);
+
+    atDesert(t0); check("背完 Hackers：井裡是玫瑰座", wellBank(), "hackers");
+    S.profile.bank = "topic"; check("考試前換成別本書：井裡還是背完的玫瑰座", [bankId(), wellBank()], ["topic", "hackers"]);
+    S.visited = S.visited.filter(x => x !== "e-desert"); startScene("desert", true); endScene(); check("走到沙漠時記下是哪本書", S.earthLog.desert.bank, "hackers");
+    learn(bankIds("topic")); check("後來又背完別本書：重看結局還是玫瑰座", wellBank(), "hackers");
 
     sec("二、活火山");
     reset(); ensureToday(); { const first = S.today.v1.slice(); play(0, 8); startSession(0);

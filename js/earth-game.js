@@ -77,7 +77,7 @@ function renderEarth() {
     <span class="chip"><i style="background:#ff8fab"></i>玫瑰好感<b>${S.roseDays.length}</b></span>
     <button class="chip" id="caseChip"><i style="background:#9b72cf"></i>紀念物<b>${6 + earthGiftCount()} / 13</b></button>
   </div>
-  ${pend ? `<button class="btn gold center" id="goNext">${pend === "e-well" ? "天快亮了，前面好像有一口井 ▸" : "繼續往前走 ▸"}</button>` : ""}
+  ${pend ? `<button class="btn gold center" id="goNext">${pend === "e-well" ? "天快亮了，前面好像有一口井 ▸" : ROADSIDE.some(q => pend === "e-" + q.id) ? "路上好像有誰，過去看看 ▸" : "繼續往前走 ▸"}</button>` : ""}
   ${water ? `<button class="btn gold center" id="letterBtn"><img src="${earthIcon(EARTH.S2.letter)}" class="pixi" alt="">寫信給玫瑰</button>` : ""}
   <div class="list">
     ${vols.map((v, i) => earthRow(i, v.t, v.s, T.done[i] ? (i === 2 ? "找回來了" : "走完了") : v.lock ? (i === 1 ? "先走第一段" : "先學新字") : v.tag || (i === 2 ? "變淡了" : "出發"), T.done[i] ? "clean" : v.lock ? "lock" : "smoke", i === 2 ? foot : EARTH.S2.post, v.lock || T.done[i], v.cells || "")).join("")}
@@ -162,14 +162,17 @@ function startScene(id, first) { SCN = { id, first, i: 0, steps: sceneSteps(id, 
 function endScene() {
   const { id, first } = SCN; SCN = null; sceneHush = false;
   if (!first) { go("trip"); return }
+  if (ROADSIDE.some(r => r.id === id)) {   // only met on the way: he is still at the same stop
+    if (!S.visited.includes("e-" + id)) S.visited.push("e-" + id); save(); go("home"); return;
+  }
   if (!S.visited.includes("e-" + id)) {
-    S.visited.push("e-" + id); S.earthLog = Object.assign({}, S.earthLog, { [id]: { d: today(), n: seenCount() } }); save();
+    S.visited.push("e-" + id); S.earthLog = Object.assign({}, S.earthLog, { [id]: Object.assign({ d: today(), n: seenCount() }, id === "desert" ? { bank: wellBank() } : {}) }); save();
     earthGifts = id === "wheat" ? [] : id === "train" ? ["wheat", "train"] : [id];
   }
   earthX = null; earthNight = false; earthEve = false; earthTurn = 0; renderEarth.day = null; go("home");
 }
 function sceneText(o) {
-  if (o.nums) return `你看過 ${S.sunsets.length} 次夕陽，認識了 ${ALL().filter(w => ws(w.id).seen).length} 個字，點亮了 ${stars()} 顆星。`;
+  if (o.nums) return `你看過 ${S.sunsets.length} 次夕陽，\n認識了 ${ALL().filter(w => ws(w.id).seen).length} 個字，點亮了 ${stars()} 顆星。`;
   if (o.last && !(examDay() === today())) return "天亮了。想繼續走，沙漠一直都在。";
   return o.nar || o.t || "";
 }
@@ -179,9 +182,17 @@ function ropeSound() {
     g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.04, t + .05); g.gain.exponentialRampToValueAtTime(.0001, t + .26); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .28);
   }));
 }
+/* The well mirrors the constellation of the book that brought him to the desert (author, 12/25), even if another bank was
+   chosen since. It is written down on arrival; before that: the current bank if finished, else the biggest finished one. */
+function wellBank() {
+  const kept = (S.earthLog && S.earthLog.desert || {}).bank; if (kept) return kept;
+  if (bankProgress(bankId()).done) return bankId();
+  const done = BANKS.filter(b => bankProgress(b.id).done).sort((a, b) => bankProgress(b.id).total - bankProgress(a.id).total)[0];
+  return done ? done.id : bankId();
+}
 function renderScene() {
   if (!SCN) { go("home"); return }
-  EARTH.setBank(bankId());
+  EARTH.setBank(wellBank());
   app.innerHTML = `
   <div class="stage tap" id="sst"><canvas class="scene" id="scv" width="${W}" height="${H}" role="img" aria-label="小王子的故事"></canvas><div class="nar" id="nar" aria-live="polite"></div><div id="ecs"></div></div>
   <button class="card dialog" id="talk" aria-live="polite"></button>
@@ -189,8 +200,8 @@ function renderScene() {
   const $ = q => document.getElementById(q), c = $("scv").getContext("2d"), me = SCN; let t0 = 0, wood = 0;
   const show = () => {
     const [, sec, o = {}] = me.steps[me.i], nar = $("nar"), txt = sceneText(o); t0 = performance.now(); clearTimeout(wood);
-    nar.className = "nar"; nar.textContent = o.nar ? txt : ""; nar.style.top = (o.y || 9) + "%";
-    if (o.nar) { void nar.offsetWidth; nar.style.setProperty("--d", (o.quick ? sec : Math.max(sec, 4.4)) + "s"); nar.className = "nar go" }
+    nar.className = "nar"; nar.textContent = o.nar ? txt : ""; nar.style.top = (o.y || 40) + "%";
+    if (o.nar) { void nar.offsetWidth; nar.style.setProperty("--d", (o.nd || (o.quick ? sec : Math.max(sec, 4.4))) + "s"); nar.className = "nar go" }
     $("ecs").innerHTML = o.echo ? [0, 1, 2].map(i => `<span class="ec" style="--o:${.95 - i * .3};left:${58 + i * 7}%;top:${12 + i * 13}%;font-size:${18 - i * 3}px;animation-delay:${.5 + i * .7}s">${esc(o.echo)}</span>`).join("") : "";
     $("talk").innerHTML = o.say ? `<span class="lab">${esc(o.say)}</span><span>${esc(txt)}</span><span class="note">點這裡繼續 ▸</span>` : o.tap ? `<span class="lab">${esc(o.tap)}</span><span class="note">點畫面或這裡</span>` : `<span class="note">點一下，看下一段 ▸</span>`;
     if (sceneHush !== !!o.hush) { sceneHush = !!o.hush; musicSync() }
@@ -214,10 +225,11 @@ function renderTrip() {
   <p class="note">走過的站，隨時可以再看一次那裡的故事。</p>
   <div class="list">${ESTOPS.map((id, i) => {
     const been = i === 6 ? wellDone() : i <= at, here = i === at && !(i === 5 && wellDone()), left = i < 6 ? earthMark(i) - seenCount() : 0;
-    return earthRow(i, EARTH_NAMES[i] || "井", been ? "遇見：" + EARTH.TEXT[id].who : i === 6 ? "藏在沙漠的某個地方" : left > 0 ? `再背 ${left} 個字` : "就在前面", been ? (here ? "現在在這裡" : "再看一次") : "還沒走到", been ? (here ? "smoke" : "clean") : "lock", been && earthGift(i) ? EARTH.GIFTS[i].rows : been ? SPR.fox : SOUV.mystery, !been);
+    return earthRow(i, EARTH_NAMES[i] || "井", been ? "遇見：" + EARTH.TEXT[id].who : i === 6 ? "藏在沙漠的某個地方" : left > 0 ? `再背 ${left} 個字` : "就在前面", been ? (here ? "現在在這裡" : "再看一次") : "還沒走到", been ? (here ? "smoke" : "clean") : "lock", been && earthGift(i) ? EARTH.GIFTS[i].rows : been ? SPR.fox : SOUV.mystery, !been)
+      + ROADSIDE.filter(r => r.leg === i && S.visited.includes("e-" + r.id)).map(r => earthRow(r.id, r.name, "路上遇見的", "再看一次", "clean", EARTH.S2[r.id === "petal" ? "petal" : "seller"], false)).join("");
   }).join("")}</div>`;
   document.getElementById("back").onclick = () => go("home");
-  app.querySelectorAll("[data-k]").forEach(b => b.onclick = () => startScene(ESTOPS[+b.dataset.k], false));
+  app.querySelectorAll("[data-k]").forEach(b => b.onclick = () => startScene(ESTOPS[+b.dataset.k] || b.dataset.k, false));
 }
 
 /* ---------- 小王子的皮箱 ---------- */
