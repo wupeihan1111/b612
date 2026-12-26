@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>LINE 選單圖</title>
+<!-- 畫出 icons/line-menu.png（2500×843，作者 12/27 選的「細長一排」）。改完後重畫：見 docs/LINE-SETUP.md 第 5 步 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap">
+<style>body{margin:0}canvas{display:block}</style><canvas id="c" width="2500" height="843"></canvas>
+<script>
+// colours and sprites as in js/app.js; the mailbox is only used here
+const P = { h: "#f2c14e", s: "#f6d2b0", r: "#e0556e", R: "#a83a52", l: "#6cbf7a", L: "#3f8a50", t: "#7a5236", v: "#7a5568", V: "#553a4c", d: "#2c2236", o: "#ff8a3d", f: "#e8833a", F: "#fff1dc", k: "#2a2440" };
+const S = {
+  box: [".rrrrr..", "rrrrrrr.", "rkkkkkr.", "rrrrrrrh", "rrFFFrrh", "rrFRFrr.", "rrrrrrr.", "RRRRRRR.", "...t....", "...t....", "...t...."],
+  rose: [".r.r.", "rrRrr", ".rrr.", "..l..", "ll.l.", "..ll.", "..l.."],
+  bud: ["..r..", ".rRr.", "..l..", ".ll..", "..l..", "..ll.", "..l.."],
+  vol: ["....dod....", "...vvvvv...", "..vvvvvvV..", ".vvvvvvvVV.", "vvvvvvvvVVV"],
+  fox: ["f...f......", "ff.ff......", "fffff......", "fkffk......", "FfffF....ff", "Ffff....fff", ".fffffffff.", ".f.f..f.f.."],
+};
+const c = document.getElementById("c").getContext("2d"), GROUND = 590, CELL = 625;
+const box = (x, y, w, h, f) => { c.fillStyle = f; c.fillRect(Math.round(x), Math.round(y), w, h) };
+// a sprite standing on the ground, centred on cx
+const put = (n, cx, s) => { const r = S[n], x0 = cx - r[0].length * s / 2, y0 = GROUND - r.length * s; r.forEach((row, j) => [...row].forEach((q, i) => { if (q !== ".") box(x0 + i * s, y0 + j * s, s, s, P[q]) })) };
+["#121733", "#151b45", "#1a2150", "#20285c"].forEach((f, i) => box(0, i * 150, 2500, 150, f));
+let x = 57; const rnd = () => (x = (x * 9301 + 49297) % 233280) / 233280;
+for (let i = 0; i < 70; i++) { const a = Math.floor(rnd() * 208) * 12, b = Math.floor(rnd() * 40) * 12; box(a, b, 12, 12, i % 5 ? "#7f86c4" : "#ffffff") }
+box(0, GROUND, 2500, 16, "#e0bb82"); box(0, GROUND + 16, 2500, 24, "#c49a68"); box(0, GROUND + 40, 2500, 213, "#4a2f1e");
+const mid = i => CELL * i + CELL / 2;
+put("box", mid(0) + 20, 42);
+put("rose", mid(1) - 105, 42); put("bud", mid(1) + 105, 42);
+put("vol", mid(2), 42); [[-10, 90, 42], [32, 160, 42], [-10, 230, 30], [30, 285, 20]].forEach(([dx, dy, s], i) => box(mid(2) + dx - 21, GROUND - 210 - dy, s, s, i % 2 ? "#8f8c9e" : "#aaa8cc"));
+put("fox", mid(3), 42);
+for (let i = 1; i < 4; i++) box(CELL * i - 3, GROUND + 70, 6, 150, "#7a5236");
+document.fonts.load("118px DotGothic16", "我的單字放進花園今天複習說明").then(() => {
+  c.font = "118px DotGothic16"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#f4ecd8";
+  ["我的單字", "放進花園", "今天複習", "說明"].forEach((t, i) => c.fillText(t, mid(i), GROUND + 148));
+});
+</script></html>

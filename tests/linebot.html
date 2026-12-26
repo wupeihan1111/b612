@@ -6,8 +6,8 @@
 const res = []; const check = (name, got, want) => res.push([name, JSON.stringify(got) === JSON.stringify(want), got, want]);
 const UID = "11111111-1111-4111-8111-111111111111", LINEID = "Ume", SECRET = "test-secret";
 const day = Math.floor((Date.now() + 8 * 36e5) / 864e5);
-let T, replies, aiCalls, aiDown, n = 0;
-const reset = () => { T = { line_links: [{ line_user_id: LINEID, user_id: UID }], line_words: [], line_lookups: [], progress: [{ user_id: UID, state: { words: {}, today: null } }] }; replies = []; aiCalls = []; aiDown = false };
+let menus, picOk, menuCalls, T, replies, aiCalls, aiDown, n = 0;
+const reset = () => { T = { line_links: [{ line_user_id: LINEID, user_id: UID }], line_words: [], line_lookups: [], progress: [{ user_id: UID, state: { words: {}, today: null } }], seed_admins: [{ user_id: UID }] }; menus = [{ richMenuId: "old", name: "b612" }, { richMenuId: "other", name: "別的" }]; picOk = true; menuCalls = []; replies = []; aiCalls = []; aiDown = false };
 const AI = {
   reluctant: { valid: true, suggest: "", w: "reluctant", pos: "adj.", zh: "不情願的", ex: "She was reluctant to leave.", exZh: "她不想離開。", tip: "be reluctant to", movie: "The Reluctant Dragon（害羞的龍）" },
   tents: { valid: true, suggest: "", w: "tent", pos: "n.", zh: "帳篷", ex: "We slept in a tent.", exZh: "我們睡帳篷。", tip: "", movie: "Titanic（鐵達尼號）" },
@@ -16,8 +16,17 @@ const AI = {
 };
 const J = (o, status = 200) => new Response(o === null ? "" : JSON.stringify(o), { status });
 async function fakeFetch(url, o = {}) {
-  const u = new URL(url), body = o.body ? JSON.parse(o.body) : null;
+  const u = new URL(url), body = typeof o.body === "string" ? JSON.parse(o.body) : null;
   if (u.pathname.endsWith("lookup.json")) return window.fetch("../data/lookup.json");
+  if (u.pathname.endsWith("line-menu.png")) return picOk ? window.fetch("../icons/line-menu.png") : J({}, 404);
+  if (u.pathname.includes("richmenu")) {
+    const p = u.pathname.split("/v2/bot/")[1]; menuCalls.push(`${o.method} ${u.host} ${p}`);
+    if (p.endsWith("/content")) { menus.find(m => m.richMenuId === "new").bytes = o.body.byteLength; return menus.failUpload ? J({}, 400) : J({}) }
+    if (o.method === "GET") return J({ richmenus: menus });
+    if (o.method === "DELETE") { menus = menus.filter(m => m.richMenuId !== p.split("/")[1]); return J({}) }
+    if (p === "richmenu") { menus.push(Object.assign({ richMenuId: "new" }, body)); return J({ richMenuId: "new" }) }
+    return J({});
+  }
   if (u.host === "api.line.me") { if (u.pathname.endsWith("reply")) replies.push(body.messages); return J({}) }
   if (u.host.startsWith("generativelanguage")) {
     const w = body.contents[0].parts[0].text; aiCalls.push(w); if (aiDown) return J({ error: "quota" }, 429);
@@ -88,6 +97,14 @@ async function fakeFetch(url, o = {}) {
   r = await send("你好"); check("打中文：說只看得懂英文，不記", [has(r, "只看得懂英文")[0], T.line_words.length], [true, 0]);
   r = await send("a\nb\nc\nd\ne\nf"); check("一次 6 個：請分幾次", has(r, "一次最多 5 個字"), yes(1));
   r = await send("constructor"); check("程式的保留字也能當單字記", T.line_words.map(x => x.k), ["constructor"]);
+  reset(); r = await send("更新選單"); const nm = menus.find(m => m.richMenuId === "new") || { areas: [] };
+  check("更新選單：四格等寬、文字和按鈕功能一樣", nm.areas.map(a => [a.bounds.x, a.bounds.width, a.action.text]), [[0, 625, "我的單字"], [625, 625, "放進花園"], [1250, 625, "今天複習"], [1875, 625, "說明"]]);
+  check("更新選單：傳圖、設成大家的選單、只刪自己的舊選單", [has(r, "選單換好了")[0], menuCalls.includes("POST api-data.line.me richmenu/new/content"), menuCalls.includes("POST api.line.me user/all/richmenu/new"), menus.map(m => m.richMenuId)], [true, true, true, ["other", "new"]]);
+  check("選單圖：LINE 規定 1MB 以內", nm.bytes > 1000 && nm.bytes < 1e6, true);
+  for (const a of nm.areas) { r = await send(a.action.text); check("按「" + a.action.text + "」有回應", r.msgs.length > 0 && !r.all.includes("只看得懂英文"), true) }
+  reset(); menus.failUpload = true; r = await send("更新選單"); check("傳圖失敗：舊選單留著，不留半成品", menus.map(m => m.richMenuId), ["old", "other"]);
+  reset(); picOk = false; r = await send("更新選單"); check("網站還沒有圖：說明原因，選單不動", [has(r, "還沒有選單圖")[0], menus.length], [true, 2]);
+  reset(); T.seed_admins = []; r = await send("更新選單"); check("不是作者：不能換選單", [has(r, "只看得懂英文")[0], menuCalls.length], [true, 0]);
   r = await event({ type: "message", message: { type: "text", text: "tent" }, source: { type: "group", groupId: "g", userId: LINEID } }); check("群組裡不回話", r.msgs.length, 0);
 })().catch(e => res.push(["測試跑到一半壞掉", false, String(e.stack || e), ""])).finally(() => {
   const bad = res.filter(x => !x[1]); document.getElementById("sum").textContent = `${res.length} 項，${bad.length ? `${bad.length} 項沒過` : "全部通過"}`;

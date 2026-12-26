@@ -203,6 +203,29 @@ async function editWord(uid, w, zh) {
   await db(`line_words?id=eq.${r.id}`, "PATCH", { data });
   return [cards("改好了", [wordBubble(data, "改好了", r)])];
 }
+/* The menu under the chat. The author sends 更新選單 to put icons/line-menu.png (from the live site) up for everybody.
+   LINE cannot change the picture of a menu, so a new menu is made and the bot's own older ones are removed after it works. */
+const MENU = ["我的單字", "放進花園", "今天複習", "說明"], MENU_NAME = "b612";
+async function lineCall(method, path, body, type = "application/json", host = "api.line.me") {
+  const r = await fetch(`https://${host}/v2/bot/${path}`, { method, headers: Object.assign({ Authorization: "Bearer " + env("LINE_CHANNEL_ACCESS_TOKEN") }, body ? { "Content-Type": type } : {}), body });
+  if (!r.ok) throw new Error(`line ${method} ${path} ${r.status} ${await r.text()}`);
+  return r.json();
+}
+async function updateMenu(uid) {
+  if (!(await db(`seed_admins?select=user_id&user_id=eq.${uid}`)).length) return null;
+  const pic = await fetch(SITE + "icons/line-menu.png?t=" + Date.now());
+  if (!pic.ok) return [text("網站上還沒有選單圖，先把新版推上線再試一次。")];
+  const image = await pic.arrayBuffer(), old = (await lineCall("GET", "richmenu/list")).richmenus.filter(m => m.name === MENU_NAME);
+  const { richMenuId } = await lineCall("POST", "richmenu", JSON.stringify({
+    size: { width: 2500, height: 843 }, selected: true, name: MENU_NAME, chatBarText: "選單",
+    areas: MENU.map((t, i) => ({ bounds: { x: i * 625, y: 0, width: 625, height: 843 }, action: say(t) })) }));
+  try {
+    await lineCall("POST", `richmenu/${richMenuId}/content`, image, "image/png", "api-data.line.me");
+    await lineCall("POST", "user/all/richmenu/" + richMenuId);
+  } catch (e) { await lineCall("DELETE", "richmenu/" + richMenuId).catch(() => { }); throw e }
+  for (const m of old) await lineCall("DELETE", "richmenu/" + m.richMenuId).catch(e => console.error("menu", String(e)));
+  return [text("選單換好了。離開聊天室再進來就會看到，最多等一分鐘。")];
+}
 async function onText(lineId, raw) {
   const t = raw.trim();
   if (/^B612-[0-9A-F]{8}$/i.test(t)) {
@@ -215,6 +238,7 @@ async function onText(lineId, raw) {
   if (t === "放進花園") return sendToGarden(uid);
   if (t === "今天複習") return todayPlan(uid);
   if (t === "說明") return [text(HELP)];
+  if (t === "更新選單") { const m = await updateMenu(uid); if (m) return m }   // for anyone else it is just Chinese text
   const ed = t.match(/^改\s*([A-Za-z][A-Za-z '.\-]*?)\s+([^A-Za-z\s].*)$/);
   if (ed) return editWord(uid, ed[1], ed[2]);
   const list = [...new Map(t.split(/[\n,，、;；]+/).map(x => x.replace(/’/g, "'").replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "")).filter(Boolean).map(x => [x.toLowerCase(), x])).values()];

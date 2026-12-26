@@ -41,7 +41,11 @@ supabase functions deploy line-bot --project-ref svererwmkbllxpyyfodq --use-api
 
 ## 5. 下面的選單
 
-LINE 官方帳號管理後台「圖文選單」選四格，動作都選「文字」，內容分別是：`我的單字`、`放進花園`、`今天複習`、`說明`。
+不用在 LINE 後台設定，由機器人裝上去：
+
+1. 圖是 `icons/line-menu.png`（2500×843），由 `tools/line_menu.html` 畫出來。要改圖就改這個檔，再用 Chrome 無畫面模式（headless）截圖成 PNG，大小 2500×843。
+2. 網站推上線、機器人部署好之後，作者在 LINE 傳「更新選單」（只有作者的帳號有用）。
+3. 離開聊天室再進來就會看到，最多等一分鐘。
 
 ## 6. 連結帳號
 
