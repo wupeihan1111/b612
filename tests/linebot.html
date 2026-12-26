@@ -6,8 +6,8 @@
 const res = []; const check = (name, got, want) => res.push([name, JSON.stringify(got) === JSON.stringify(want), got, want]);
 const UID = "11111111-1111-4111-8111-111111111111", LINEID = "Ume", SECRET = "test-secret";
 const day = Math.floor((Date.now() + 8 * 36e5) / 864e5);
-let menus, picOk, menuCalls, T, replies, aiCalls, aiDown, n = 0;
-const reset = () => { T = { line_links: [{ line_user_id: LINEID, user_id: UID }], line_words: [], line_lookups: [], progress: [{ user_id: UID, state: { words: {}, today: null } }], seed_admins: [{ user_id: UID }] }; menus = [{ richMenuId: "old", name: "b612" }, { richMenuId: "other", name: "別的" }]; picOk = true; menuCalls = []; replies = []; aiCalls = []; aiDown = false };
+let shown, menus, picOk, menuCalls, T, replies, aiCalls, aiDown, n = 0;
+const reset = () => { T = { line_links: [{ line_user_id: LINEID, user_id: UID }], line_words: [], line_lookups: [], progress: [{ user_id: UID, state: { words: {}, today: null } }] }; menus = [{ richMenuId: "old", name: "b612" }, { richMenuId: "other", name: "別的" }]; shown = "old"; picOk = true; menuCalls = []; replies = []; aiCalls = []; aiDown = false };
 const AI = {
   reluctant: { valid: true, suggest: "", w: "reluctant", pos: "adj.", zh: "不情願的", ex: "She was reluctant to leave.", exZh: "她不想離開。", tip: "be reluctant to", movie: "The Reluctant Dragon（害羞的龍）" },
   tents: { valid: true, suggest: "", w: "tent", pos: "n.", zh: "帳篷", ex: "We slept in a tent.", exZh: "我們睡帳篷。", tip: "", movie: "Titanic（鐵達尼號）" },
@@ -22,7 +22,8 @@ async function fakeFetch(url, o = {}) {
   if (u.pathname.includes("richmenu")) {
     const p = u.pathname.split("/v2/bot/")[1]; menuCalls.push(`${o.method} ${u.host} ${p}`);
     if (p.endsWith("/content")) { menus.find(m => m.richMenuId === "new").bytes = o.body.byteLength; return menus.failUpload ? J({}, 400) : J({}) }
-    if (o.method === "GET") return J({ richmenus: menus });
+    if (o.method === "GET") return p === "richmenu/list" ? J({ richmenus: menus }) : shown ? J({ richMenuId: shown }) : J({}, 404);
+    if (p.startsWith("user/all/richmenu/")) { shown = p.split("/").pop(); return J({}) }
     if (o.method === "DELETE") { menus = menus.filter(m => m.richMenuId !== p.split("/")[1]); return J({}) }
     if (p === "richmenu") { menus.push(Object.assign({ richMenuId: "new" }, body)); return J({ richMenuId: "new" }) }
     return J({});
@@ -50,7 +51,8 @@ async function fakeFetch(url, o = {}) {
 (async () => {
   let handler; const src = await (await fetch("../supabase/functions/line-bot/index.ts", { cache: "reload" })).text();
   const env = { SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "eyTEST", LINE_CHANNEL_SECRET: SECRET, LINE_CHANNEL_ACCESS_TOKEN: "t", GEMINI_API_KEY: "g" };
-  new Function("Deno", "fetch", "console", src)({ env: { get: k => env[k] }, serve: h => handler = h }, fakeFetch, { error() { } });
+  const start = () => new Function("Deno", "fetch", "console", src)({ env: { get: k => env[k] }, serve: h => handler = h }, fakeFetch, { error() { } });
+  reset(); start();
   const sign = async b => { const e = new TextEncoder(), k = await crypto.subtle.importKey("raw", e.encode(SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", k, e.encode(b))))) };
   const event = async (ev, sig) => { const b = JSON.stringify({ events: [Object.assign({ replyToken: "r", source: { type: "user", userId: LINEID } }, ev)] }); replies = []; const r = await handler(new Request("https://x.test", { method: "POST", body: b, headers: { "x-line-signature": sig || await sign(b) } })); return { status: r.status, all: JSON.stringify(replies), msgs: replies[0] || [] } };
   const send = t => event({ type: "message", message: { type: "text", text: t } }), tap = d => event({ type: "postback", postback: { data: d } });
@@ -97,14 +99,20 @@ async function fakeFetch(url, o = {}) {
   r = await send("你好"); check("打中文：說只看得懂英文，不記", [has(r, "只看得懂英文")[0], T.line_words.length], [true, 0]);
   r = await send("a\nb\nc\nd\ne\nf"); check("一次 6 個：請分幾次", has(r, "一次最多 5 個字"), yes(1));
   r = await send("constructor"); check("程式的保留字也能當單字記", T.line_words.map(x => x.k), ["constructor"]);
-  reset(); r = await send("更新選單"); const nm = menus.find(m => m.richMenuId === "new") || { areas: [] };
-  check("更新選單：四格等寬、文字和按鈕功能一樣", nm.areas.map(a => [a.bounds.x, a.bounds.width, a.action.text]), [[0, 625, "我的單字"], [625, 625, "放進花園"], [1250, 625, "今天複習"], [1875, 625, "說明"]]);
-  check("更新選單：傳圖、設成大家的選單、只刪自己的舊選單", [has(r, "選單換好了")[0], menuCalls.includes("POST api-data.line.me richmenu/new/content"), menuCalls.includes("POST api.line.me user/all/richmenu/new"), menus.map(m => m.richMenuId)], [true, true, true, ["other", "new"]]);
+  // each start() is a freshly started bot, as after a deploy
+  const ids = () => menus.map(m => m.richMenuId);
+  reset(); start(); r = await send("說明"); const nm = menus.find(m => m.richMenuId === "new") || { areas: [] };
+  check("選單舊了：有人傳訊息就自己換，回話照常", [shown, ids(), has(r, "遇到生字")[0], r.all.includes("選單換好")], ["new", ["other", "new"], true, false]);
+  check("選單：四格等寬、文字和按鈕功能一樣", nm.areas.map(a => [a.bounds.x, a.bounds.width, a.action.text]), [[0, 625, "我的單字"], [625, 625, "放進花園"], [1250, 625, "今天複習"], [1875, 625, "說明"]]);
   check("選單圖：LINE 規定 1MB 以內", nm.bytes > 1000 && nm.bytes < 1e6, true);
+  menuCalls = []; await send("說明"); check("換好以後不再檢查", menuCalls.length, 0);
+  start(); await send("說明"); check("機器人重新啟動，選單已經是新的：不重做", [menuCalls.some(x => !x.startsWith("GET")), shown], [false, "new"]);
   for (const a of nm.areas) { r = await send(a.action.text); check("按「" + a.action.text + "」有回應", r.msgs.length > 0 && !r.all.includes("只看得懂英文"), true) }
-  reset(); menus.failUpload = true; r = await send("更新選單"); check("傳圖失敗：舊選單留著，不留半成品", menus.map(m => m.richMenuId), ["old", "other"]);
-  reset(); picOk = false; r = await send("更新選單"); check("網站還沒有圖：說明原因，選單不動", [has(r, "還沒有選單圖")[0], menus.length], [true, 2]);
-  reset(); T.seed_admins = []; r = await send("更新選單"); check("不是作者：不能換選單", [has(r, "只看得懂英文")[0], menuCalls.length], [true, 0]);
+  reset(); menus = []; shown = ""; start(); await send("說明"); check("從來沒有選單：也會裝上", shown, "new");
+  reset(); T.line_links = []; start(); await send("hi"); check("還沒連結的人傳訊息：選單也會換", shown, "new");
+  reset(); menus.failUpload = true; start(); r = await send("說明"); check("傳圖失敗：舊選單留著、不留半成品、回話照常", [shown, ids(), r.msgs.length], ["old", ["old", "other"], 1]);
+  menuCalls = []; await send("說明"); check("失敗後不會每句話都重試", menuCalls.length, 0);
+  reset(); picOk = false; start(); r = await send("說明"); check("網站還沒有圖：舊選單留著", [shown, ids(), r.msgs.length], ["old", ["old", "other"], 1]);
   r = await event({ type: "message", message: { type: "text", text: "tent" }, source: { type: "group", groupId: "g", userId: LINEID } }); check("群組裡不回話", r.msgs.length, 0);
 })().catch(e => res.push(["測試跑到一半壞掉", false, String(e.stack || e), ""])).finally(() => {
   const bad = res.filter(x => !x[1]); document.getElementById("sum").textContent = `${res.length} 項，${bad.length ? `${bad.length} 項沒過` : "全部通過"}`;

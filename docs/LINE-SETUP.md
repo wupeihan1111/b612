@@ -41,11 +41,13 @@ supabase functions deploy line-bot --project-ref svererwmkbllxpyyfodq --use-api
 
 ## 5. 下面的選單
 
-不用在 LINE 後台設定，由機器人裝上去：
+不用在 LINE 後台設定，也不用傳任何指令，**機器人自己裝**：有人傳訊息時，它會檢查大家看到的選單是不是最新的，不是就換掉。離開聊天室再進來就會看到，最多等一分鐘。
 
-1. 圖是 `icons/line-menu.png`（2500×843），由 `tools/line_menu.html` 畫出來。要改圖就改這個檔，再用 Chrome 無畫面模式（headless）截圖成 PNG，大小 2500×843。
-2. 網站推上線、機器人部署好之後，作者在 LINE 傳「更新選單」（只有作者的帳號有用）。
-3. 離開聊天室再進來就會看到，最多等一分鐘。
+要換圖時：
+
+1. 改 `tools/line_menu.html`，用 Chrome 無畫面模式（headless）截圖成 2500×843 的 PNG，存成**新檔名**（例如 `icons/line-menu-2.png`）。機器人靠檔名分辨新舊，同檔名不會換。
+2. 把機器人程式裡的 `MENU_PIC` 改成新檔名。
+3. 先推上線，再部署機器人。
 
 ## 6. 連結帳號
 
