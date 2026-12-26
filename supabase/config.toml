@@ -1,0 +1,3 @@
+# LINE 不會帶 Supabase 的登入資料，所以關掉登入檢查；機器人自己會驗證 LINE 的簽章。
+[functions.line-bot]
+verify_jwt = false

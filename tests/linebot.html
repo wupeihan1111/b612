@@ -1,0 +1,94 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>LINE 單字信箱測試</title>
+<style>body{font:15px/1.7 system-ui;max-width:760px;margin:24px auto;padding:0 16px}.ok{color:#2b7a3d}.no{color:#b3261e;font-weight:bold}</style>
+<h1>LINE 單字信箱測試</h1><p id="sum">測試中⋯</p><ol id="out"></ol>
+<script>
+/* Runs supabase/functions/line-bot/index.ts itself, with LINE, Gemini and the database played by the code below. */
+const res = []; const check = (name, got, want) => res.push([name, JSON.stringify(got) === JSON.stringify(want), got, want]);
+const UID = "11111111-1111-4111-8111-111111111111", LINEID = "Ume", SECRET = "test-secret";
+const day = Math.floor((Date.now() + 8 * 36e5) / 864e5);
+let T, replies, aiCalls, aiDown, n = 0;
+const reset = () => { T = { line_links: [{ line_user_id: LINEID, user_id: UID }], line_words: [], line_lookups: [], progress: [{ user_id: UID, state: { words: {}, today: null } }] }; replies = []; aiCalls = []; aiDown = false };
+const AI = {
+  reluctant: { valid: true, suggest: "", w: "reluctant", pos: "adj.", zh: "不情願的", ex: "She was reluctant to leave.", exZh: "她不想離開。", tip: "be reluctant to", movie: "The Reluctant Dragon（害羞的龍）" },
+  tents: { valid: true, suggest: "", w: "tent", pos: "n.", zh: "帳篷", ex: "We slept in a tent.", exZh: "我們睡帳篷。", tip: "", movie: "Titanic（鐵達尼號）" },
+  resumes: { valid: true, suggest: "", w: "resume", pos: "n.", zh: "AI 的解釋", ex: "x", exZh: "x", tip: "", movie: "" },
+  relucktant: { valid: false, suggest: "reluctant", w: "", pos: "", zh: "", ex: "", exZh: "", tip: "", movie: "" },
+};
+const J = (o, status = 200) => new Response(o === null ? "" : JSON.stringify(o), { status });
+async function fakeFetch(url, o = {}) {
+  const u = new URL(url), body = o.body ? JSON.parse(o.body) : null;
+  if (u.pathname.endsWith("lookup.json")) return window.fetch("../data/lookup.json");
+  if (u.host === "api.line.me") { if (u.pathname.endsWith("reply")) replies.push(body.messages); return J({}) }
+  if (u.host.startsWith("generativelanguage")) {
+    const w = body.contents[0].parts[0].text; aiCalls.push(w); if (aiDown) return J({ error: "quota" }, 429);
+    const a = AI[w.toLowerCase()] || { valid: true, suggest: "", w: w.toLowerCase(), pos: "n.", zh: "測試", ex: w, exZh: "測試", tip: "", movie: "" };
+    return J({ candidates: [{ content: { parts: [{ text: JSON.stringify(a) }] } }] });
+  }
+  const table = u.pathname.split("/rest/v1/")[1], m = o.method, pref = (o.headers || {}).Prefer || "";
+  if (table === "rpc/claim_line_link_code") { const ok = body.p_code === "B612-1234ABCD"; if (ok) T.line_links = [{ line_user_id: body.p_line_user_id, user_id: UID }]; return J(ok) }
+  const rows = T[table]; if (!rows) throw new Error("no table " + table);
+  const flt = [...u.searchParams].filter(([k]) => !["select", "order", "on_conflict"].includes(k));
+  const hit = r => flt.every(([k, v]) => v === "not.is.null" ? r[k] != null : String(r[k]) === v.replace(/^eq\./, ""));
+  if (m === "GET") return J(structuredClone(rows.filter(hit).reverse()));
+  if (m === "POST") {
+    const keys = u.searchParams.get("on_conflict").split(","); if (rows.some(r => keys.every(k => r[k] === body[k]))) return J([]);
+    const row = Object.assign({ id: `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`, status: "box" }, body); rows.push(row); return J(pref.includes("representation") ? [row] : null);
+  }
+  const hits = rows.filter(hit);
+  if (m === "PATCH") { if (body.k && rows.some(r => r.k === body.k && !hits.includes(r))) return J({ code: "23505" }, 409); hits.forEach(r => Object.assign(r, body)); return J(pref.includes("representation") ? hits : null) }
+  if (m === "DELETE") { T[table] = rows.filter(r => !hits.includes(r)); return J(pref.includes("representation") ? hits : null) }
+}
+(async () => {
+  let handler; const src = await (await fetch("../supabase/functions/line-bot/index.ts", { cache: "reload" })).text();
+  const env = { SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "eyTEST", LINE_CHANNEL_SECRET: SECRET, LINE_CHANNEL_ACCESS_TOKEN: "t", GEMINI_API_KEY: "g" };
+  new Function("Deno", "fetch", "console", src)({ env: { get: k => env[k] }, serve: h => handler = h }, fakeFetch, { error() { } });
+  const sign = async b => { const e = new TextEncoder(), k = await crypto.subtle.importKey("raw", e.encode(SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", k, e.encode(b))))) };
+  const event = async (ev, sig) => { const b = JSON.stringify({ events: [Object.assign({ replyToken: "r", source: { type: "user", userId: LINEID } }, ev)] }); replies = []; const r = await handler(new Request("https://x.test", { method: "POST", body: b, headers: { "x-line-signature": sig || await sign(b) } })); return { status: r.status, all: JSON.stringify(replies), msgs: replies[0] || [] } };
+  const send = t => event({ type: "message", message: { type: "text", text: t } }), tap = d => event({ type: "postback", postback: { data: d } });
+  const has = (r, ...xs) => xs.map(x => r.all.includes(x)), yes = k => Array(k).fill(true), kept = () => T.line_words.map(r => [r.k, r.status]);
+
+  reset(); let r = await event({ type: "message", message: { type: "text", text: "hi" } }, "AAAA");
+  check("簽章不對：擋下來、不回話", [r.status, r.msgs.length], [401, 0]);
+  reset(); T.line_links = []; r = await send("reluctant");
+  check("還沒連結：教他怎麼連結，不查字、不記", [has(r, "連結 LINE")[0], aiCalls.length, T.line_words.length], [true, 0, 0]);
+  r = await send("B612-1234ABCD"); check("對的連結碼：連起來", [has(r, "連結好了")[0], T.line_links.length], [true, 1]);
+  r = await send("B612-00000000"); check("錯的連結碼：說不對", has(r, "這組碼不對"), yes(1));
+
+  reset(); r = await send("Reluctant");
+  check("記一個新字：有解釋、例句、電影、改和刪", has(r, "不情願的", "She was reluctant", "The Reluctant Dragon", "改一下", "del:", "信箱裡有 1 個字"), yes(6));
+  check("記進信箱", kept(), [["reluctant", "box"]]);
+  r = await send("reluctant"); check("同一個字再打一次：不重複、不再問 AI", [has(r, "信箱裡已經有這個字了")[0], T.line_words.length, aiCalls.length], [true, 1, 1]);
+  r = await send("tents"); check("變化形改成原形；片名沒有這個字就不寫電影", [T.line_words[1].k, r.all.includes("Titanic")], ["tent", false]);
+  r = await send("relucktant"); check("拼錯：不記，提示正確拼法", [has(r, "是不是 reluctant")[0], T.line_words.length], [true, 2]);
+
+  reset(); r = await send("resume"); check("單字庫有的字：用現成內容、不問 AI", [has(r, "履歷表", "Day 1 · 雇用"), aiCalls.length], [yes(2), 0]);
+  reset(); r = await send("resumes"); check("變化形對到單字庫：用單字庫的內容", [has(r, "履歷表")[0], T.line_words[0].k], [true, "resume"]);
+  reset(); T.progress[0].state.words["d1-1"] = { seen: true, s: 2, due: 0 }; r = await send("resume");
+  check("火山學過的字：給解釋，不記", [has(r, "火山學過這個字了")[0], T.line_words.length], [true, 0]);
+
+  reset(); await send("aa\nbb\ncc\ndd\nee"); r = await send("ff, gg, hh, ii"); check("9 個字：還不提醒", r.all.includes("風吹來"), false);
+  r = await send("jj"); check("第 10 個字：提醒放進花園", has(r, "風吹來 10 顆種子了"), yes(1));
+  await send("kk"); r = await send("我的單字"); check("我的單字：一次 10 張，還有下一頁", [r.msgs[0].contents.contents.length, has(r, "還有 1 個沒列出來", "list:10")], [10, yes(2)]);
+  r = await tap("list:10"); check("看更多：剩下的 1 個", r.msgs[0].contents.type, "bubble");
+  r = await tap("del:" + T.line_words[0].id); check("刪掉一個", [has(r, "刪掉「aa」了")[0], T.line_words.length], [true, 10]);
+  r = await send("改 bb 新的意思"); check("改中文", [has(r, "改好了")[0], T.line_words[0].data.zh], [true, "新的意思"]);
+  r = await send("放進花園"); check("放進花園：全部送出、附打開 B612 的連結", [has(r, "10 顆種子準備好了", "openExternalBrowser=1"), T.line_words.every(x => x.status === "sent")], [yes(2), true]);
+  r = await send("放進花園"); check("信箱空了：說是空的", has(r, "信箱是空的"), yes(1));
+  r = await send("bb"); check("送出去的字再打一次：不重複", [has(r, "已經送去花園了")[0], T.line_words.length], [true, 10]);
+
+  reset(); aiDown = true; r = await send("reluctant"); check("AI 額度用完：先記下來", [has(r, "先記下來了")[0], T.line_words[0].data], [true, null]);
+  r = await send("放進花園"); check("沒解釋的字：先留在信箱", [has(r, "還沒查到解釋")[0], T.line_words[0].status], [true, "box"]);
+  aiDown = false; r = await send("我的單字"); check("AI 恢復後：自動補上", [has(r, "不情願的")[0], T.line_words[0].data.zh], [true, "不情願的"]);
+
+  reset(); T.progress[0].state = { words: { a: { g: 1, due: day }, b: { g: 1, due: day + 1 }, c: { seen: true, due: day } }, today: { day, done: [true, true, false] } };
+  r = await send("今天複習"); check("今天複習：1 株口渴、剩 1 座火山", has(r, "1 株口渴", "還剩 1 座"), yes(2));
+  T.progress[0].state.today.day = day - 1; r = await send("今天複習"); check("昨天的火山不算今天", has(r, "還剩 3 座"), yes(1));
+  r = await send("你好"); check("打中文：說只看得懂英文，不記", [has(r, "只看得懂英文")[0], T.line_words.length], [true, 0]);
+  r = await send("a\nb\nc\nd\ne\nf"); check("一次 6 個：請分幾次", has(r, "一次最多 5 個字"), yes(1));
+  r = await send("constructor"); check("程式的保留字也能當單字記", T.line_words.map(x => x.k), ["constructor"]);
+  r = await event({ type: "message", message: { type: "text", text: "tent" }, source: { type: "group", groupId: "g", userId: LINEID } }); check("群組裡不回話", r.msgs.length, 0);
+})().catch(e => res.push(["測試跑到一半壞掉", false, String(e.stack || e), ""])).finally(() => {
+  const bad = res.filter(x => !x[1]); document.getElementById("sum").textContent = `${res.length} 項，${bad.length ? `${bad.length} 項沒過` : "全部通過"}`;
+  res.forEach(([name, ok, got, want]) => { const li = document.createElement("li"); li.className = ok ? "ok" : "no"; li.textContent = (ok ? "✓ " : "✗ ") + name + (ok ? "" : `　得到 ${JSON.stringify(got)}　應該是 ${JSON.stringify(want)}`); document.getElementById("out").append(li) });
+});
+</script></html>

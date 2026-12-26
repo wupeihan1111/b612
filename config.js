@@ -6,3 +6,5 @@ window.B612_SUPABASE = {
   url: "https://svererwmkbllxpyyfodq.supabase.co",
   anonKey: "sb_publishable_CR3oMttjfcFIbQVIt-w7Fg_WomW5x9U",
 };
+/* LINE 單字信箱的官方帳號 ID（@ 開頭，公開的）。空的時候，連結頁只顯示連結碼。 */
+window.B612_LINE_ID = "@999ktmmo";

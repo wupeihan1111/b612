@@ -2,3 +2,5 @@
 .DS_Store
 # 個人的種子單字（不公開）
 private/
+# Supabase 工具的暫存檔
+supabase/.temp/

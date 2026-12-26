@@ -34,6 +34,7 @@
 <script src="../js/app.js"></script>
 <script src="../js/earth.js"></script>
 <script src="../js/earth-game.js"></script>
+<script src="../js/line.js"></script>
 <script>
 (async () => {
   const out = document.getElementById("out"); let pass = 0, fail = 0;
@@ -346,6 +347,22 @@
     check("雲端回來的單字：壞掉的行會被丟掉", rowsToSeeds([["vase", "n.", "花瓶", "", "", null], ["he11o", "n.", "你好"], ["x"], "not a row"]).map(sd => sd.w), ["vase"]);
     { SB.user = null; SB.admin = undefined; let threw = ""; try { await seedRpc("is_seed_admin") } catch (e) { threw = e.message }
       check("沒登入：不能用短碼", threw, "NOT_SIGNED_IN") }
+
+    sec("LINE 單字信箱");
+    { // a pretend cloud: two words sent from LINE, one of them already learned in the volcanoes
+      const learned = BOOK_WORDS[0], rows = [["vase", "花瓶"], [learned.w, "書裡也有"]].map(([w, zh], i) => ({ id: "id" + i, data: { w, pos: "n.", zh, ex: "", exZh: "", tip: "" } }));
+      let acked = [], cloudOk = true, saved = null; const keep = Object.assign({}, SB);
+      const cloud = { rpc: async (name, a) => { if (name === "ack_line_seeds") acked.push(...a.p_ids); return { data: name === "list_line_seeds" ? rows.filter(r => !acked.includes(r.id)) : null, error: null } },
+        from: t => ({ select: () => ({ eq: () => ({ maybeSingle: async () => cloudOk ? { data: saved && { state: saved }, error: null } : { data: null, error: new Error("offline") } }) }), upsert: async o => { if (t === "progress") saved = JSON.parse(JSON.stringify(o.state)); return { error: null } }, delete: () => ({ eq: () => ({ lt: async () => ({}) }) }) }) };
+      reset(); ensureToday(); setWs(learned.id, { seen: true, s: 1, due: today() + 1 }); view = "home";
+      Object.assign(SB, { client: cloud, user: { id: "u" }, busy: false, syncedOnce: true });
+      cloudOk = false; const n1 = await lineCollect();
+      check("收種子：存不上雲端時，字先收下，但不回報收好了", [n1, S.seeds.map(s => s.w).includes("vase"), acked], [1, true, []]);
+      cloudOk = true; const n2 = await lineCollect();
+      check("下次再收：不會變兩顆，存好才回報", [n2, S.seeds.filter(s => s.w === "vase").length, acked, saved.seeds.some(s => s.w === "vase")], [0, 1, ["id0", "id1"], true]);
+      check("火山學過的字：不會變成要種的種子", bagIds().length, 1);
+      view = "quiz"; acked = []; check("答題中：先不收", [await lineCollect(), acked], [0, []]);
+      view = "home"; clearTimeout(SB.timer); Object.keys(SB).forEach(k => delete SB[k]); Object.assign(SB, keep); reset() }
   } catch (e) {
     fail++; out.insertAdjacentHTML("beforeend", `<div class="t no">✗ 測試本身出錯：${String(e && e.stack || e).replace(/</g, "&lt;")}</div>`);
   }

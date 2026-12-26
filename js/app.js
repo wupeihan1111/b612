@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-27 · 好按版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-27 · 風吹來版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -2430,6 +2430,7 @@ function renderSettings() {
     <div id="seedPeek"></div>
     <p class="note" id="seedMsg">種子袋裡有 ${bagIds().length} 顆種子，花園裡有 ${growingIds().length} 株。種子跟著帳號走，只有你看得到。</p>
     ${gardenEmpty() ? `</details>` : ""}
+    <div id="lineEntry"></div>
     <div id="stationEntry"></div>
   </section>
   ${SB.user ? "" : `<section class="sect">
@@ -2512,6 +2513,7 @@ function renderSettings() {
     let list, name = ""; try { list = parseSeedCode(text); name = (JSON.parse(decodeURIComponent(escape(atob(text.slice(SEED_TAG.length).replace(/\s+/g, ""))))).name || "") } catch (err) { $("seedMsg").textContent = "這不是短碼也不是種子碼。短碼長得像 ROSE-7K2Q；種子碼開頭是 B612SEED1:，要整段複製。"; return }
     showPeek(name, list.length, list.slice(0, 8).map(sd => sd.w), () => putSeeds(list));
   };
+  lineEntry();   // js/line.js
   // only the author sees the converter button
   isSeedAdmin().then(ok => { const el = document.getElementById("stationEntry"); if (ok && el && view === "settings") { el.innerHTML = `<button class="btn small" id="toStation" style="margin-top:8px">🧰 轉換站</button>`; document.getElementById("toStation").onclick = () => go("station") } });
   if (sbConfigured()) {
@@ -2625,7 +2627,7 @@ function renderTitle() {
     } catch (e) { ok = false }
     titleBusy = false;
     if (!ok) { say("連不上網路，確認網路後再點一次", true); return }
-    SB.syncedOnce = true; route();
+    SB.syncedOnce = true; route(); lineCollect();   // seeds waiting in LINE (js/line.js)
   };
 }
 
