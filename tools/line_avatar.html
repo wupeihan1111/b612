@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>LINE 大頭貼</title>
+<!-- 畫出 icons/line-avatar.png（640×640，作者 12/27 選的「字母封蠟」）。大頭貼不屬於任何故事，所以沒有種子、花、星球 -->
+<style>body{margin:0}canvas{display:block}</style><canvas id="c" width="640" height="640"></canvas>
+<script>
+const c = document.getElementById("c").getContext("2d"), N = 64, PAPER = "#fff1dc", FOLD = "#d9c3a0";
+c.scale(10, 10);
+const box = (x, y, w, h, f) => { c.fillStyle = f; c.fillRect(x, y, w, h) };
+// wob makes the edge uneven, like wax that ran a little
+const disc = (cx, cy, r, f, wob) => { c.fillStyle = f; for (let y = -12; y <= 12; y++) for (let x = -12; x <= 12; x++) { const a = Math.atan2(y, x), R = r + wob * (Math.sin(a * 3 + 1) * .6 + Math.sin(a * 5 + 2) * .4); if (x * x + y * y <= R * R) c.fillRect(cx + x, cy + y, 1, 1) } };
+box(0, 0, N, N, "#8fb8de");
+box(10, 18, 44, 31, PAPER); box(10, 48, 44, 1, FOLD);
+for (let i = 0; i < 22; i++) { const d = Math.floor(i * .72); box(10 + i, 18 + d, 1, 1, FOLD); box(53 - i, 18 + d, 1, 1, FOLD) }   // only the flap: lines from below too would make an X
+disc(32, 34, 8.4, "#8c2438", .35); disc(32, 33, 8.4, "#c0394f", .35); disc(32, 33, 6.4, "#a32c42", 0); disc(32, 33, 5.4, "#c0394f", 0);
+box(28, 26, 3, 1, "#e88a98"); box(27, 27, 1, 1, "#e88a98");
+["..k..", ".k.k.", "k...k", "k...k", "kkkkk", "k...k", "k...k"].forEach((w, j) => [...w].forEach((q, i) => { if (q === "k") box(30 + i, 30 + j, 1, 1, PAPER) }));
+</script></html>

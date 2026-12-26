@@ -6,7 +6,7 @@
 const res = []; const check = (name, got, want) => res.push([name, JSON.stringify(got) === JSON.stringify(want), got, want]);
 const UID = "11111111-1111-4111-8111-111111111111", LINEID = "Ume", SECRET = "test-secret";
 const day = Math.floor((Date.now() + 8 * 36e5) / 864e5);
-let shown, menus, picOk, menuCalls, T, replies, aiCalls, aiDown, n = 0;
+let lineName = "小明", shown, menus, picOk, menuCalls, T, replies, aiCalls, aiDown, n = 0;
 const reset = () => { T = { line_links: [{ line_user_id: LINEID, user_id: UID }], line_words: [], line_lookups: [], progress: [{ user_id: UID, state: { words: {}, today: null } }] }; menus = [{ richMenuId: "old", name: "b612" }, { richMenuId: "other", name: "別的" }]; shown = "old"; picOk = true; menuCalls = []; replies = []; aiCalls = []; aiDown = false };
 const AI = {
   reluctant: { valid: true, suggest: "", w: "reluctant", pos: "adj.", zh: "不情願的", ex: "She was reluctant to leave.", exZh: "她不想離開。", tip: "be reluctant to", movie: "The Reluctant Dragon（害羞的龍）" },
@@ -28,6 +28,7 @@ async function fakeFetch(url, o = {}) {
     if (p === "richmenu") { menus.push(Object.assign({ richMenuId: "new" }, body)); return J({ richMenuId: "new" }) }
     return J({});
   }
+  if (u.pathname.includes("/bot/profile/")) return lineName ? J({ displayName: lineName }) : J({}, 404);
   if (u.host === "api.line.me") { if (u.pathname.endsWith("reply")) replies.push(body.messages); return J({}) }
   if (u.host.startsWith("generativelanguage")) {
     const w = body.contents[0].parts[0].text; aiCalls.push(w); if (aiDown) return J({ error: "quota" }, 429);
@@ -62,7 +63,13 @@ async function fakeFetch(url, o = {}) {
   check("簽章不對：擋下來、不回話", [r.status, r.msgs.length], [401, 0]);
   reset(); T.line_links = []; r = await send("reluctant");
   check("還沒連結：教他怎麼連結，不查字、不記", [has(r, "連結 LINE")[0], aiCalls.length, T.line_words.length], [true, 0, 0]);
-  r = await send("B612-1234ABCD"); check("對的連結碼：連起來", [has(r, "連結好了")[0], T.line_links.length], [true, 1]);
+  const pics = r => [...r.all.matchAll(/icons\/line\/\w+\.png/g)].map(x => x[0]), story = r => ["種子", "花園", "風吹來", "火山", "星球"].filter(x => r.all.includes(x));
+  r = await event({ type: "follow" }); check("加入好友：叫 LINE 名字、有動畫、按鈕直接開連結頁", [r.msgs.length, has(r, "Hello，小明", '"animated":true', "連結我的帳號", "openExternalBrowser=1#line"), story(r)], [1, yes(4), []]);
+  check("卡片用到的圖都存在，動畫在 300KB 以內", await Promise.all([...new Set([...pics(r), "icons/line/linked.png"])].map(async p => { const x = await window.fetch("../" + p); return x.ok && (await x.blob()).size < 3e5 })), yes(5));
+  lineName = ""; r = await event({ type: "follow" }); check("拿不到名字：句子還是通順", has(r, "Hello，你的單字信箱開張了"), yes(1)); lineName = "小明";
+  T.progress[0].state.profile = { nick: "測試暱稱" };
+  r = await send("B612-1234ABCD"); check("對的連結碼：連起來，叫 B612 的暱稱", [has(r, "測試暱稱，連結好了", "umbrella", "icons/line/linked.png"), T.line_links.length, story(r)], [yes(3), 1, []]);
+  r = await event({ type: "follow" }); check("連結過的人重新加入：叫暱稱，不用再連結", [has(r, "Hello，測試暱稱", "看使用說明"), r.all.includes("連結我的帳號")], [yes(2), false]);
   r = await send("B612-00000000"); check("錯的連結碼：說不對", has(r, "這組碼不對"), yes(1));
 
   reset(); r = await send("Reluctant");

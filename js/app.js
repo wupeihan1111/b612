@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-27 · 花回來版 2";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-27 · 開張版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -1251,8 +1251,9 @@ function deadRound() {
 
 // The converter opens from the hidden address #station (until step 2 puts a button in Settings), both when the page
 // loads with it and when it is typed into an open page.
-function openStationFromHash() { if (location.hash !== "#station") return false; history.replaceState(null, "", location.pathname + location.search); go("station"); return true }
-window.addEventListener("hashchange", () => { if (!["title", "welcome", "auth", "reset", "setup", "story", "learn", "quiz"].includes(view)) openStationFromHash() });
+// #station opens the transfer station, #line the page that links LINE (the button in the bot's welcome card)
+function openFromHash() { const v = { "#station": "station", "#line": "line" }[location.hash]; if (!v || !VIEWS[v]) return false; history.replaceState(null, "", location.pathname + location.search); go(v); return true }
+window.addEventListener("hashchange", () => { if (!["title", "welcome", "auth", "reset", "setup", "story", "learn", "quiz"].includes(view)) openFromHash() });
 // the lower part of both home screens: next word bank, notes, backup and install reminders, the three big buttons
 function homeFoot() {
   const showInstall = !isStandalone() && !S.installHidden;
@@ -1306,7 +1307,7 @@ function homeData() {
   return { T, due, st, nStars, garden, thirsty, allDone, pull, vols };
 }
 function renderHome() {
-  if (openStationFromHash()) return;
+  if (openFromHash()) return;
   if (onEarth()) { lookHome = false; renderEarth(); return }
   const { T, due, st, nStars, garden, thirsty, allDone, pull, vols } = homeData(), pend = pendingLanding();
   const wh = S.settings.waterHour, nx = nextStop(), water = canWater();

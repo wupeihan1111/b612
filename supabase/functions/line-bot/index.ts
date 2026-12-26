@@ -92,7 +92,7 @@ async function lookUp(word) {
 const seedOf = c => ({ w: c.w, pos: c.pos, zh: c.zh, ex: c.ex, exZh: c.exZh, tip: c.tip || "" });
 
 /* ---------- LINE messages ---------- */
-const C = { ink: "#22284a", sub: "#7a7f99", gold: "#b07d1e", leaf: "#3f7d4e", red: "#b4554d" };
+const C = { ink: "#22284a", sub: "#7a7f99", gold: "#b07d1e", leaf: "#3f7d4e", red: "#b4554d", sky: "#2f6fa8" };
 const text = t => ({ type: "text", text: t });
 const T = (t, o = {}) => Object.assign({ type: "text", text: t, wrap: true, size: "sm", color: C.ink }, o);
 const link = (label, action, color = C.leaf) => ({ type: "button", height: "sm", style: "link", color, action: Object.assign({ label }, action) });
@@ -124,7 +124,25 @@ function remindBubble(rows) {
 const openBubble = (title, lines, label = "打開 B612") => flex(title, { type: "bubble",
   body: box([T(title, { size: "md", weight: "bold" }), ...lines.map(l => T(l, { color: C.sub }))], { spacing: "sm" }),
   footer: box([link(label, { type: "uri", uri: OPEN_B612 })]) });
-const HOW_LINK = "先把 LINE 和你的 B612 連在一起：\n\n1. 打開 B612 的「設定 → 種子」\n2. 按「連結 LINE」，會看到一組 B612- 開頭的碼\n3. 把那組碼傳到這裡（10 分鐘內有效）";
+// The first words are for everybody, whatever story they pick later, so nothing here belongs to one story (author, 12/27).
+const LINK_STEPS = "1. 打開 B612，進入「設定」\n2. 找到「連結 LINE」，照著按\n3. 回到這裡按傳送，就完成了";
+const HOW_LINK = "還沒連結你的帳號，先做這三步：\n\n" + LINK_STEPS + "\n\n（連結碼 10 分鐘內有效）";
+/* Two cards with a little film on top (tools/line_welcome.py draws them; LINE plays APNG up to 300 KB). Someone who has
+   just joined is called by their LINE name; once linked, by the nickname they chose in B612. Without a name it still reads well. */
+const film = name => ({ type: "image", url: SITE + `icons/line/${name}.png`, size: "full", aspectRatio: "5:3", aspectMode: "cover", animated: true });
+const row = (icon, t) => ({ type: "box", layout: "horizontal", spacing: "md", alignItems: "center", contents: [{ type: "image", url: SITE + `icons/line/${icon}.png`, size: "24px", flex: 0 }, T(t, { flex: 1 })] });
+const card = (alt, name, title, rows, button) => flex(alt, { type: "bubble", hero: film(name), body: box([T(title, { size: "lg", weight: "bold" }), box(rows, { spacing: "md", margin: "lg" })]), footer: box([button]) });
+const guide = () => link("看使用說明", say("說明"), C.sky);
+const welcomeCard = (name, linked) => card("你的單字信箱開張了", "welcome", name ? `Hello，${name}\n你的單字信箱開張了` : "Hello，你的單字信箱開張了",
+  [row("send", "路上看到生字，隨手寄過來"), row("find", "我幫你查好、整理成單字卡"), row("keep", "按一下放進系統，開始背")],
+  linked ? guide() : link("連結我的帳號", { type: "uri", uri: OPEN_B612 + "#line" }, C.sky));
+const linkedCard = name => card("連結好了", "linked", name ? `${name}，連結好了` : "連結好了", [row("send", "現在就寄第一個字給我吧，例如 umbrella")], guide());
+const nickOf = async uid => { const p = (await progressOf(uid)).profile; return String((p && p.nick) || "").trim().slice(0, 20) };
+async function welcome(lineId) {
+  const uid = await userOf(lineId); let name = uid ? await nickOf(uid) : "";
+  if (!name) name = await lineCall("GET", "profile/" + lineId).then(p => String(p.displayName || "").trim().slice(0, 20)).catch(() => "");
+  return [welcomeCard(name, !!uid)];
+}
 const HELP = "遇到生字，直接把英文打進來就好，我會查好、記下來。\n一次最多 5 個字，一行一個。\n\n我的單字：看還沒放進花園的字\n放進花園：把記下的字變成種子，打開 B612 就能播種\n今天複習：看今天還有什麼要做\n\n想改中文，這樣傳：\n改 apple 蘋果\n\n解釋是 AI 寫的，偶爾會錯。打進來的字會送給 AI 查，請不要輸入私人的事。";
 
 /* ---------- what each message does: every handler returns the messages to reply with ---------- */
@@ -238,7 +256,7 @@ async function onText(lineId, raw) {
   const t = raw.trim();
   if (/^B612-[0-9A-F]{8}$/i.test(t)) {
     const ok = await db("rpc/claim_line_link_code", "POST", { p_code: t, p_line_user_id: lineId });
-    return [text(ok ? "連結好了！\n\n" + HELP : "這組碼不對，或超過 10 分鐘了。請回 B612 再拿一組新的。")];
+    return [ok ? linkedCard(await nickOf(await userOf(lineId))) : text("這組碼不對，或超過 10 分鐘了。請回 B612 再拿一組新的。")];
   }
   const uid = await userOf(lineId);
   if (!uid) return [text(HOW_LINK)];
@@ -279,7 +297,7 @@ async function onEvent(ev) {
   if (!id || !ev.replyToken) return;
   let msgs = [];
   try {
-    if (ev.type === "follow") msgs = [text("你好，這裡是 B612 單字信箱。\n\n" + HOW_LINK)];
+    if (ev.type === "follow") msgs = await welcome(id);
     else if (ev.type === "postback") msgs = await onPostback(id, ev.postback.data);
     else if (ev.type === "message") {
       line("chat/loading/start", { chatId: id, loadingSeconds: 20 }).catch(() => { });   // the "typing" dots
