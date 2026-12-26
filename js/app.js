@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-25 · 小花版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-27 · 好按版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -540,7 +540,7 @@ function markSpeaking(on) { document.querySelectorAll(".speak").forEach(b => b.c
    dictionary using the Samantha voice (12/22); these are the ones it reads wrongly for the meaning taught here
    ("record" n. as the verb, "live" adj. as the verb...), each with a spelling that it reads correctly.
    Key: word|part of speech. SAY_ALL is safe for every voice; SAY_SAMANTHA was only checked with that voice. */
-const SAY_ALL = { "resume|n": "résumé", "lax|adj": "lacks" };   // some voices spell out L-A-X, the airport
+const SAY_ALL = { "resume|n": "résumé", "lax|adj": "lacks", "lead|v": "leed" };   // some voices spell out L-A-X, the airport, or read lead as the metal ("led")
 const SAY_SAMANTHA = {
   "affect|v": "afect", "live|adj": "lyve", "record|n": "reckord", "permit|v": "per-mit", "affix|v": "afix", "discharge|v": "dis-charge",
   "object|v": "objekt", "attribute|v": "atribbewt", "exploit|v": "exployt", "insert|v": "in-sert", "transfer|v": "transfur",
@@ -1430,7 +1430,7 @@ function renderLearn() {
     ${exHtml(w)}
     ${w.tip ? `<div class="tip"><span class="lab">記憶小技巧</span>${esc(w.tip)}</div>` : ""}
   </article>
-  <button class="btn gold center" id="next">${SES.li < chunk.length - 1 ? "認識了，下一個" : SES.kind === 5 ? "認識了，種下去" : onEarth() ? "認識了，往前走" : "認識了，開始清火山"}</button>`;
+  <button class="btn gold center stay" id="next">${SES.li < chunk.length - 1 ? "認識了，下一個" : SES.kind === 5 ? "認識了，種下去" : onEarth() ? "認識了，往前走" : "認識了，開始清火山"}</button>`;
   document.getElementById("say").onclick = () => sayWord(w);
   document.getElementById("w").onclick = () => sayWord(w);
   bindEx(app);
@@ -1580,8 +1580,8 @@ function answer(i) {
     card.insertAdjacentHTML("beforeend", `<span class="pop" aria-hidden="true">+★</span>`);
     if (q.blank) speak(w.ex, 0.92); else if (q.type !== "en2zh") sayWordOnce(w);
     // the question stays until 「下一題」 is tapped, so there is time to read what every option means (author, 12/22)
-    document.getElementById("reveal").innerHTML = `<button class="btn gold center" id="cont" style="margin-top:12px">下一題</button>`;
-    document.getElementById("cont").onclick = nextQ;
+    document.getElementById("reveal").innerHTML = `<button class="btn gold center stay" id="cont">下一題</button>`;
+    document.getElementById("cont").onclick = nextQ; showReveal();
     return;
   }
   btns[i].disabled = false; btns[i].classList.add("wrong");
@@ -1598,12 +1598,18 @@ function answer(i) {
      ${w.tip ? `<div class="tip"><span class="lab">記憶小技巧</span>${esc(w.tip)}</div>` : ""}
      ${w.hook && !showHook ? `<p class="note">再錯一次，就會解鎖這個字的電影記憶句。</p>` : ""}
    </article>
-   <button class="btn gold center" id="cont" style="margin-top:12px">知道了，繼續</button>`;
+   <button class="btn gold center stay" id="cont">知道了，繼續</button>`;
   document.getElementById("say2").onclick = () => sayWord(w);
   document.getElementById("w2").onclick = () => sayWord(w);
   document.getElementById("cont").onclick = nextQ;
   bindEx(document.getElementById("reveal")); fitWords();
-  document.getElementById("reveal").scrollIntoView({ behavior: "smooth", block: "start" });
+  showReveal();
+}
+/* After an answer: go to the end of the page when what appeared fits on the screen, so the button is clear of the
+   browser's address bar; otherwise start at the top of the explanation (the button stays in view: .stay). */
+function showReveal() {
+  const first = document.getElementById("reveal").firstElementChild, top = first.getBoundingClientRect().top + window.scrollY, end = document.documentElement.scrollHeight;
+  window.scrollTo({ top: end - top + 14 <= window.innerHeight ? end : top - 14, behavior: "smooth" });
 }
 function exHtml(w) { return w.ex ? `<div class="exrow"><p class="ex" lang="en">${esc(w.ex)}</p><button class="speak sm" data-say-ex="${esc(w.id)}" aria-label="播放例句">${speakerSvg()}<span>句子</span></button></div><p class="exzh">${esc(w.exZh)}</p>` : "" }
 function bindEx(root) { root.querySelectorAll("[data-say-ex]").forEach(b => b.onclick = e => { e.stopPropagation(); const w = byId(b.dataset.sayEx); speak(w.ex, 0.92) }) }
