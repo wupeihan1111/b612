@@ -82,6 +82,8 @@ async function fakeFetch(url, o = {}) {
 
   reset(); T.progress[0].state = { words: { a: { g: 1, due: day }, b: { g: 1, due: day + 1 }, c: { seen: true, due: day } }, today: { day, done: [true, true, false] } };
   r = await send("今天複習"); check("今天複習：1 株口渴、剩 1 座火山", has(r, "1 株口渴", "還剩 1 座"), yes(2));
+  T.progress[0].state.words.d = { g: 1, due: day, drawn: day - 14 }; r = await send("今天複習"); check("圖鑑裡口渴的花：跟花園分開說", has(r, "花園：1 株口渴", "植物圖鑑：1 朵口渴"), yes(2));
+  delete T.progress[0].state.words.a; r = await send("今天複習"); check("只有圖鑑的花口渴：不說花園有口渴", [r.all.includes("花園：1"), r.all.includes("花園：0"), has(r, "植物圖鑑：1 朵口渴")[0]], [false, false, true]);
   T.progress[0].state.today.day = day - 1; r = await send("今天複習"); check("昨天的火山不算今天", has(r, "還剩 3 座"), yes(1));
   r = await send("你好"); check("打中文：說只看得懂英文，不記", [has(r, "只看得懂英文")[0], T.line_words.length], [true, 0]);
   r = await send("a\nb\nc\nd\ne\nf"); check("一次 6 個：請分幾次", has(r, "一次最多 5 個字"), yes(1));

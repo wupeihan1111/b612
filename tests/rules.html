@@ -292,6 +292,18 @@
     { reset(); addSeeds(parseSeedCode(seedCode([[bookWord.w, "v.", "書裡也有", "", "", null]]))); const before = bankProgress("hackers"); plantAll(true);
       const after = bankProgress("hackers"); check("花園種的書本字：不算進星座（亮的數和總數都不算它）", [after.seen, after.total], [before.seen, before.total - 1]) }
 
+    { // a seed planted before its word was added to the book: its record is still under "s-<word>"
+      const [a, b] = BOOK_WORDS.slice(-2), old = w => "s-" + w.w.toLowerCase(), rec = o => Object.assign({ seen: true, g: true, s: 4, due: t0, wr: 0, t: 5, planted: t0 - 25, plot: 3, bloom: t0 - 14, drawn: t0 - 13 }, o);
+      const make = () => { const st = fresh(); st.words = { [old(a)]: rec(), [old(b)]: rec(), [b.id]: { seen: true, s: 2, due: t0 + 3, wr: 0, t: 9 } }; st.seeds = [a, b].map(w => ({ w: w.w, pos: w.pos, zh: w.zh, ex: "", exZh: "", tip: null })); return st };
+      reset(); S = migrate(make()); byIdCache.clear();
+      check("種過的字後來加進書裡：花還在，也照樣會口渴", [ws(a.id).g, ws(a.id).drawn, thirstyIds(), bagIds().includes(a.id)], [true, t0 - 13, [a.id], false]);
+      check("如果火山後來也學過：以火山的為準，舊紀錄不留", [ws(b.id).g, ws(b.id).s, Object.keys(S.words).some(isSeedOnly)], [undefined, 2, false]);
+      const keep = Object.assign({}, SB); let saved = make();
+      const cloud = { from: t => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { state: JSON.parse(JSON.stringify(saved)) }, error: null }) }) }), upsert: async o => { if (t === "progress") saved = JSON.parse(JSON.stringify(o.state)); return { error: null } }, delete: () => ({ eq: () => ({ lt: async () => ({}) }) }) }) };
+      view = "home"; Object.assign(SB, { client: cloud, user: { id: "u" }, busy: false, syncedOnce: true }); await sbPull();
+      check("雲端那份也會改好", [Object.keys(saved.words).some(isSeedOnly), (saved.words[a.id] || {}).drawn], [false, t0 - 13]);
+      clearTimeout(SB.timer); Object.keys(SB).forEach(k => delete SB[k]); Object.assign(SB, keep); reset() }
+
     sec("轉換站：讀取和檢查 AI 的回答");
     { const t = "```\napply | v. | 申請 | She applied for a job. | 她應徵了工作。 | apply for\nvase | n. | 花瓶 | A vase is on the desk. | 桌上有花瓶。 | 無\n```";
       check("一行一個字、用 | 分開：讀到 2 個", parseWordTable(t).map(r => r[0]), ["apply", "vase"]);

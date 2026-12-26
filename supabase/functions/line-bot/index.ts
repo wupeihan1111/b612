@@ -187,10 +187,13 @@ async function sendToGarden(uid) {
 }
 async function todayPlan(uid) {
   const s = await progressOf(uid), t = today(), all = Object.values(s.words || {});
-  const dry = all.filter(x => x && x.g && x.due <= t).length;
+  // same words as thirstyIds() in js/app.js, but told apart: flowers already drawn into the field guide are thirsty
+  // too, and the garden picture does not show them
+  const thirsty = all.filter(x => x && x.g && x.due <= t), dry = thirsty.length, book = thirsty.filter(x => x.drawn).length;
   const done = s.today && s.today.day === t ? (s.today.done || []).filter(Boolean).length : 0;
   return [openBubble(dry || done < 3 ? "今天還有這些" : "今天都做完了", [
-    dry ? `花園：${dry} 株口渴` : "花園：沒有口渴的植物",
+    ...(dry - book || !dry ? [dry ? `花園：${dry - book} 株口渴` : "花園：沒有口渴的植物"] : []),
+    ...(book ? [`植物圖鑑：${book} 朵口渴（到花園按「澆水」一起複習）`] : []),
     done < 3 ? `火山：還剩 ${3 - done} 座` : "火山：三座都清好了", "（以 B612 上次存到雲端的為準）"])];
 }
 async function editWord(uid, w, zh) {

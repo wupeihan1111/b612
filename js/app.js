@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-27 · 風吹來版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-27 · 花回來版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -123,7 +123,20 @@ function toast(msg, ms = 2600) { const t = document.getElementById("toast"); t.t
 /* ---------- 進度存檔 ---------- */
 const LS = "b612.v2";
 function fresh() { return { v: 2, words: {}, today: null, sunsets: [], visited: [], earthLog: {}, foxDays: [], roseDays: [], shieldDay: null, landing: null, settings: { perDay: 40, rate: 0.9, voice: "", sfx: true, waterHour: 21, music: true, musicVol: 0.5, musicSrc: "mine", musicName: "" }, custom: [], seeds: [], installHidden: false, guest: false, profile: null, storySeen: false, updatedAt: 0 } }
+var canonReady = false;   // CANON is filled further down; the first load() runs before it exists
+/* A seed that is in no word bank is kept under "s-<word>". When that word is later added to a bank, its record moves to
+   the bank's id, or the plant would vanish and the word go back to the seed bag. If the word was learned again under
+   the bank's id in the meantime, that newer record stays and the old one is dropped. */
+function rehomeSeeds(st) {
+  Object.keys(st.words || {}).forEach(id => {
+    const to = id.startsWith("s-") && CANON.get(id.slice(2)); if (!to) return;
+    const now = st.words[to]; if (!now || !now.seen) st.words[to] = st.words[id];
+    delete st.words[id];
+  });
+  return st;
+}
 function migrate(st) {
+  if (canonReady) rehomeSeeds(st);
   // Fox affinity from before the fox moved to Earth becomes rose affinity; the fox hour becomes the watering hour.
   if (st.foxDays && st.foxDays.length) { st.roseDays = [...new Set([...(st.roseDays || []), ...st.foxDays])].sort((a, b) => a - b); st.foxDays = [] }
   if (st.settings && st.settings.foxHour != null && st.settings.waterHour == null) st.settings.waterHour = st.settings.foxHour;
@@ -234,8 +247,9 @@ async function sbPull() {
     const { data, error } = await SB.client.from("progress").select("state").eq("user_id", SB.user.id).maybeSingle();
     if (error) throw error;
     const remote = data && data.state;
+    const cloudKey = remote && syncKey(remote);   // as it is in the cloud: migrate() changes remote itself
     const merged = remote ? mergeStates(S, migrate(remote)) : S;
-    const localChanged = syncKey(merged) !== syncKey(S), remoteChanged = !remote || syncKey(merged) !== syncKey(remote);
+    const localChanged = syncKey(merged) !== syncKey(S), remoteChanged = !remote || syncKey(merged) !== cloudKey;
     if (localChanged && sbSafeToSwap()) {
       S = merged; byIdCache.clear(); applyAccountMusic(); setTimeout(musicSync, 0);
       try { localStorage.setItem(LS, JSON.stringify(S)) } catch (e) { }
@@ -397,6 +411,7 @@ const BANKS = [
     decks: () => DECKS.filter(d => d.id === "d0") },
 ];
 const CANON = new Map(); BOOK_WORDS.forEach(w => CANON.set(w.w.toLowerCase(), w.id));
+canonReady = true; rehomeSeeds(S);
 const UNITS = {};
 BANKS.forEach(b => UNITS[b.id] = b.decks().map(d => ({ deck: d.id, title: d.title, ids: [...new Set(d.words.map(a => CANON.get(a[0].toLowerCase())).filter(Boolean))] })));
 function bankId() { const b = S.profile && S.profile.bank; return BANKS.some(x => x.id === b) ? b : "hackers" }

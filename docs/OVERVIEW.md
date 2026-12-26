@@ -49,7 +49,7 @@
 | `supabase/functions/line-bot/` | LINE 單字信箱機器人（還沒上線）。申請與接線步驟在 `docs/LINE-SETUP.md` |
 | `js/line.js` | B612 這邊的 LINE 單字信箱：連結頁、打開時收種子 |
 | `data/lookup.json` | 機器人查單字庫用的檔案，**自動產生、不要手改**。單字庫有改就跑 `osascript -l JavaScript tools/make_lookup.js "$PWD"` |
-| `tests/linebot.html` | 機器人的自動測試，30 項 |
+| `tests/linebot.html` | 機器人的自動測試，32 項 |
 | `tools/seedcode.py` | 把種子單字（JSON）轉成「種子碼」 |
 | `private/` | 作者個人的種子原始檔和種子碼，**不上傳 GitHub**（在 `.gitignore` 裡） |
 | `docs/RULES.md` | 規則說明（以這份為準） |
