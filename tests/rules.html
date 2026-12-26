@@ -298,6 +298,13 @@
       reset(); S = migrate(make()); byIdCache.clear();
       check("種過的字後來加進書裡：花還在，也照樣會口渴", [ws(a.id).g, ws(a.id).drawn, thirstyIds(), bagIds().includes(a.id)], [true, t0 - 13, [a.id], false]);
       check("如果火山後來也學過：以火山的為準，舊紀錄不留", [ws(b.id).g, ws(b.id).s, Object.keys(S.words).some(isSeedOnly)], [undefined, 2, false]);
+      const sv = CANON.get("survey"), au = CANON.get("audience"), co = CANON.get("competitor"), st2 = fresh();   // planted or learned in Day 5 of the topic units, later taught by the book
+      st2.words = { "d5-5": rec({ drawn: 0, bloom: 0, s: 2 }), "d5-23": rec(), [au]: { seen: true, s: 1, due: t0 + 1, wr: 0, t: 9 }, "d5-11": { seen: true, s: 4, due: t0 + 9, wr: 0, t: 5 } };
+      st2.seeds = ["survey", "audience"].map(w => ({ w, pos: "", zh: "x", ex: "", exZh: "", tip: null }));
+      reset(); S = migrate(st2); byIdCache.clear();
+      check("字換到別的單元：花跟著換編號", [ws(sv).g, thirstyIds()], [true, [sv]]);
+      check("字換到別的單元：火山學過的進度也留著", [ws(co).seen, ws(co).s, ws(au).s], [true, 4, 1]);
+      check("雲端不留找不到字的舊編號", ["d5-5", "d5-23", "d5-11"].filter(id => S.words[id]), []);
       const keep = Object.assign({}, SB); let saved = make();
       const cloud = { from: t => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { state: JSON.parse(JSON.stringify(saved)) }, error: null }) }) }), upsert: async o => { if (t === "progress") saved = JSON.parse(JSON.stringify(o.state)); return { error: null } }, delete: () => ({ eq: () => ({ lt: async () => ({}) }) }) }) };
       view = "home"; Object.assign(SB, { client: cloud, user: { id: "u" }, busy: false, syncedOnce: true }); await sbPull();
