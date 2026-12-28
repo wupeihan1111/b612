@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-28 · 玫瑰來信版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-29 · 兩個意思版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -13,9 +13,14 @@ const DECKS = (() => {
     ...more.filter(d => !early.includes(d.id)), ...base.filter(d => d.id === "d0")];
 })();
 const seenWords = new Set();
-const BOOK_WORDS = DECKS.flatMap(d => d.words.map((a, i) => ({
-  id: d.id + "-" + (i + 1), deck: d.id, w: a[0], pos: a[1], zh: a[2], ex: a[3], exZh: a[4], tip: a[5], hook: a[6]
-}))).filter(w => { const k = w.w.toLowerCase(); if (seenWords.has(k)) return false; seenWords.add(k); return true });   // a word in two units is taught once
+// A word with a second meaning (a[7]) stays one word: pos and zh join both, and senses keeps each with its own example.
+const BOOK_WORDS = DECKS.flatMap(d => d.words.map((a, i) => {
+  const senses = a[7] ? [a.slice(1, 5), ...a[7]].map(([pos, zh, ex, exZh]) => ({ pos, zh, ex, exZh })) : null;
+  return {
+    id: d.id + "-" + (i + 1), deck: d.id, w: a[0], pos: senses ? [...new Set(senses.flatMap(s => s.pos.split("/")))].join("/") : a[1],
+    zh: senses ? senses.map(s => s.zh).join("／") : a[2], ex: a[3], exZh: a[4], tip: a[5], hook: a[6], senses
+  };
+})).filter(w => { const k = w.w.toLowerCase(); if (seenWords.has(k)) return false; seenWords.add(k); return true });   // a word in two units is taught once
 
 // Each person sets their own exam date (or none) on first use; it lives in S.profile and syncs with the account.
 const DEFAULT_EXAM = dayNum(new Date(2027, 0, 9));
@@ -1656,8 +1661,15 @@ function showReveal() {
   const first = document.getElementById("reveal").firstElementChild, top = first.getBoundingClientRect().top + window.scrollY, end = document.documentElement.scrollHeight;
   window.scrollTo({ top: end - top + 14 <= window.innerHeight ? end : top - 14, behavior: "smooth" });
 }
-function exHtml(w) { return w.ex ? `<div class="exrow"><p class="ex" lang="en">${esc(w.ex)}</p><button class="speak sm" data-say-ex="${esc(w.id)}" aria-label="播放例句">${speakerSvg()}<span>句子</span></button></div><p class="exzh">${esc(w.exZh)}</p>` : "" }
-function bindEx(root) { root.querySelectorAll("[data-say-ex]").forEach(b => b.onclick = e => { e.stopPropagation(); const w = byId(b.dataset.sayEx); speak(w.ex, 0.92) }) }
+/* Two meanings: each with its own example, and its own speaker when the two are read differently (résumé / resume). */
+function sensesHtml(w) {
+  const twoSounds = new Set(w.senses.map(s => sayAs(w.w, s))).size > 1;
+  return w.senses.map((s, n) => `<div class="sense"><div class="row"><span><span class="pos">${esc(s.pos)}</span>　${esc(s.zh)}</span>${twoSounds ? `<button class="speak sm" data-say-sense="${esc(w.id)}" data-n="${n}" aria-label="播放「${esc(s.zh)}」的發音">${speakerSvg()}<span>單字</span></button>` : ""}</div>
+    <div class="exrow"><p class="ex" lang="en">${esc(s.ex)}</p><button class="speak sm" data-say-ex="${esc(w.id)}" data-n="${n}" aria-label="播放例句">${speakerSvg()}<span>句子</span></button></div><p class="exzh">${esc(s.exZh)}</p></div>`).join("");
+}
+function exHtml(w) { return w.senses ? sensesHtml(w) : w.ex ? `<div class="exrow"><p class="ex" lang="en">${esc(w.ex)}</p><button class="speak sm" data-say-ex="${esc(w.id)}" aria-label="播放例句">${speakerSvg()}<span>句子</span></button></div><p class="exzh">${esc(w.exZh)}</p>` : "" }
+function bindEx(root) { root.querySelectorAll("[data-say-ex]").forEach(b => b.onclick = e => { e.stopPropagation(); const w = byId(b.dataset.sayEx); speak(w.senses ? w.senses[b.dataset.n].ex : w.ex, 0.92) });
+  root.querySelectorAll("[data-say-sense]").forEach(b => b.onclick = e => { e.stopPropagation(); const w = byId(b.dataset.saySense); speak(w.w, 1, w.senses[b.dataset.n]) }) }
 const imgCache = {};
 function sprSrc(name) { if (!imgCache[name]) imgCache[name] = sprCanvas(SPR[name]).toDataURL(); return imgCache[name] }
 function hookHtml(w, coach) { const h = w.hook; return `<div class="hook">${coach ? `<div class="coach"><img src="${sprSrc("prince")}" alt="" width="20" height="28"><span>小王子：「這個字好難記⋯⋯我陪你，用這句來記住它。」</span></div>` : ""}<span class="lab">記憶句 · 頑固單字解鎖</span>${h.q ? `<p class="ex" lang="en">“${esc(h.q)}”</p><span class="note" lang="en">— ${esc(h.src)}${h.zh ? `（${esc(h.zh)}）` : ""}</span>` : `<span class="src" lang="en">${esc(h.src)}</span>${h.zh ? `<span class="note">${esc(h.zh)}</span>` : ""}`}<span>${esc(h.note)}</span></div>` }
@@ -2321,7 +2333,7 @@ function renderGarden() {
     const w = byId(id), x = ws(id), t = today(), state = x.due <= t ? (x.lw ? "口渴，而且垂著頭（上次答錯）" : "口渴了") : x.s === 3 && x.due <= t + 1 ? "花苞微微發光：明天澆水就會開花" : x.lw ? "垂著頭（上次答錯）" : `下次澆水：${mdLabel(x.due)}`;
     $("gcard").innerHTML = `<div class="row"><span class="word" lang="en" style="font-size:24px">${esc(w.w)}</span><span class="row" style="gap:6px"><button class="speak sm" id="gsw" aria-label="聽單字">${speakerSvg()}<span>單字</span></button>${w.ex ? `<button class="speak sm" id="gse" aria-label="聽句子">${speakerSvg()}<span>句子</span></button>` : ""}</span></div>
       <span class="pos">${esc(w.pos)}　<span style="font-family:var(--font-zh);color:var(--ink)">${esc(w.zh)}</span></span>
-      <p class="note">${STAGES[Math.max(0, Math.min(5, x.s))]} · ${esc(state)}</p>${w.ex ? `<p class="ex" lang="en" style="font-size:15px">${esc(w.ex)}</p><p class="exzh">${esc(w.exZh)}</p>` : ""}`;
+      <p class="note">${STAGES[Math.max(0, Math.min(5, x.s))]} · ${esc(state)}</p>${w.ex ? `<p class="ex" lang="en" style="font-size:15px">${esc(w.ex)}</p><p class="exzh">${esc(w.exZh)}</p>` : ""}${(w.senses || []).slice(1).map(s => `<p class="ex" lang="en" style="font-size:15px">${esc(s.ex)}</p><p class="exzh">${esc(s.exZh)}</p>`).join("")}`;
     fitWords($("gcard")); $("gsw").onclick = () => sayWord(w); const se = $("gse"); if (se) se.onclick = () => speak(w.ex, 0.92);
     sayWord(w);
   };
@@ -2355,7 +2367,7 @@ function bookPageHtml(n) {
       <div class="bt2"><span><span class="bw" lang="en">${esc(w.w)}</span> <span class="bpos">${esc(w.pos)}</span>${x.fresh ? ` <span class="bnew">新</span>` : ""}</span><span class="bzh">${esc(w.zh)}</span>
         <span class="bmeta">${STAGES[Math.min(5, x.s)]}${x.bloom ? ` · ${mdLabel(x.bloom)} 開花` : ""}${(x.wilts || []).map(d => ` · ${mdLabel(d)} 枯萎過一次`).join("")} · ${open ? "收起 ▴" : "例句 ▾"}</span></div>
       <button class="bspk" data-say="${esc(id)}" aria-label="聽單字">${speakerSvg()}</button></div>
-      ${open && w.ex ? `<div class="bdet"><div class="row" style="align-items:flex-start;gap:8px"><span class="bex" lang="en">${esc(w.ex)}</span><button class="bspk" data-sayex="${esc(id)}" aria-label="聽句子">${speakerSvg()}</button></div><span class="bexzh">${esc(w.exZh)}</span>${w.tip ? `<span class="btip">${esc(w.tip)}</span>` : ""}</div>` : ""}</div>`;
+      ${open && w.ex ? `<div class="bdet"><div class="row" style="align-items:flex-start;gap:8px"><span class="bex" lang="en">${esc(w.ex)}</span><button class="bspk" data-sayex="${esc(id)}" aria-label="聽句子">${speakerSvg()}</button></div><span class="bexzh">${esc(w.exZh)}</span>${(w.senses || []).slice(1).map(s => `<span class="bex" lang="en">${esc(s.ex)}</span><span class="bexzh">${esc(s.exZh)}</span>`).join("")}${w.tip ? `<span class="btip">${esc(w.tip)}</span>` : ""}</div>` : ""}</div>`;
   }).join("") + `</div><span class="bfoot">— ${n} —</span>`;
 }
 function fillBookPage(el, n) {

@@ -4,6 +4,7 @@
 每次開新對話都會先讀這份（見根目錄 `CLAUDE.md`）。遊戲規則細節在 `docs/RULES.md`，待辦在 `docs/ROADMAP.md`。
 
 **這份要一直保持最新**：有新的設計決定、流程改變、檔案結構改變時，順手更新這裡。
+**「上線了沒、做到哪」只寫在 `docs/ROADMAP.md`**，其他文件不重複寫，才不會改了一份、漏了另一份。
 
 > 這個 repo 是公開的，所以這份文件裡沒有密碼、私密金鑰、邀請碼或作者的 Email。存檔（commit）用的 Email 也是 GitHub 的代替地址（`…@users.noreply.github.com`），不是作者的 Gmail。
 
@@ -44,13 +45,13 @@
 | `sw.js` | Service worker（離線快取） |
 | `version.json` | 線上版本號，App 用它判斷要不要跳「有新版本」 |
 | `supabase/*.sql` | 資料庫設定（作者在 Supabase SQL Editor 執行；`seedpacks.sql` 是 12/7 新增的短碼設定） |
-| `tests/rules.html` | 自動測試，160 項 |
+| `tests/rules.html` | 遊戲規則的自動測試（打開就會跑，要全部通過） |
 | `tests/earth-play.html` | 地球試玩：真正的遊戲＋假進度（只在本機、只放記憶體），可以直接跳到任何一站 |
 | `tests/earth.html` | 只看地球的動畫，一段一段播 |
-| `supabase/functions/line-bot/` | LINE 單字信箱機器人（還沒上線）。申請與接線步驟在 `docs/LINE-SETUP.md` |
+| `supabase/functions/line-bot/` | LINE 單字信箱機器人。申請與接線步驟在 `docs/LINE-SETUP.md` |
 | `js/line.js` | B612 這邊的 LINE 單字信箱：連結頁、打開時收種子 |
 | `data/lookup.json` | 機器人查單字庫用的檔案，**自動產生、不要手改**。單字庫有改就跑 `osascript -l JavaScript tools/make_lookup.js "$PWD"` |
-| `tests/linebot.html` | 機器人的自動測試，50 項 |
+| `tests/linebot.html` | 機器人的自動測試（打開就會跑，要全部通過） |
 | `tools/seedcode.py` | 把種子單字（JSON）轉成「種子碼」 |
 | `private/` | 作者個人的種子原始檔和種子碼，**不上傳 GitHub**（在 `.gitignore` 裡） |
 | `docs/RULES.md` | 規則說明（以這份為準） |
@@ -59,6 +60,7 @@
 ### 單字資料格式
 每個單元：`{id:"b3", title:"Day 3 · 一般工作（1）", words:[ ... ]}`
 每個字：`[英文, 詞性, 中文, 英文例句, 例句翻譯, 記憶小技巧或 null, 記憶句或 null]`
+**有第二個意思時**，最後再加一格：`[[詞性, 中文, 例句, 例句翻譯], …]`。前面照舊只寫第一個意思，程式會自動合併成「履歷表／繼續，重新開始」。同一個字在兩個單元都有時，只有排在前面的那筆會用到，所以要加在前面那筆（順序見 `js/app.js` 的 `DECKS`）。
 記憶句：`{src:"片名", zh:"中文片名", q:"短台詞（可省略）", note:"為什麼跟這個字有關"}`
 
 ### 新增單字書單元的流程（Hackers 只有 30 天，已經全部加完；以後加別的書時參考）
@@ -114,6 +116,17 @@
 7. 在專案資料夾 commit（這個資料夾的存檔 Email 已設成 GitHub 代替地址 `182489650+wupeihan1111@users.noreply.github.com`，不要改回 Gmail）。推送：終端機沒有 GitHub 登入，要用 **GitHub Desktop 的 Push origin**。作者說「上線」時，Claude 可以用電腦操作（computer use）幫他在 GitHub Desktop 按；說「收工」時不推送，只提醒作者。
    - GitHub Desktop 找不到 b612（資料夾搬家或改名後會發生）：跑 `open -a "GitHub Desktop" ~/galibuji-workshop/001-b612` → 按 Add Repository，再把清單裡舊的那筆 Remove。
 8. 推完可以用 `curl https://wupeihan1111.github.io/b612/version.json` 確認上線。
+9. **整理紀錄，做完才算上線完成**（作者 12/29）。能在 commit 前寫好的先寫好，跟程式一起上傳：
+
+| 要更新的 | 寫什麼 |
+|---|---|
+| `docs/ROADMAP.md` | 做完的移到「已完成」（日期、版本、做了什麼、為什麼），新發現的問題加進待辦 |
+| `docs/RULES.md` | 規則有改才寫 |
+| `docs/OVERVIEW.md` | 設計決定、流程、檔案有改才寫 |
+| `README.md`、`docs/EARTH.md`、`docs/LINE-SETUP.md` | 內容受影響才改 |
+| `~/galibuji-workshop/作品清單.md` | 每次都要：更新日期、最近動作、日誌 |
+
+   最後用這次改到的東西當關鍵字，搜尋全部文件（`grep -rn "關鍵字" docs README.md CLAUDE.md`），再搜「還沒上線」「還沒做」「暫時」，把跟現況矛盾的舊句子改掉。回報時告訴作者更新了哪幾份。
 
 ### 需要看作者的真實進度時
 不要猜（曾經猜錯過）。做法：把預覽的 localStorage 清空 → 請作者**自己**在預覽登入（密碼他打） → 只讀取、比對時光機快照 → 改任何東西前先問 → 結束後只做本機登出（`signOut({scope:"local"})`），換回示範資料。

@@ -5,16 +5,16 @@
 - 每天三座火山：兩座活火山學新字，一座死火山複習
 - 間隔重複：答錯隔天回來，答對 1 → 3 → 7 → 14 天後再出現
 - 常錯的字會解鎖電影或歌曲記憶句
-- 進度存在瀏覽器裡，設定頁可以複製備份碼
+- 有帳號時進度存在雲端，每支手機都一樣；沒有帳號（試玩）時存在瀏覽器裡，設定頁可以複製備份碼
 
 ## 加入單字
 
-題庫在 `data/words.js`，每個單元一個 deck，對應 Hackers《新制多益 全新!TOEIC 單字大全》的 Day。
+題庫在 `data/` 資料夾：`words.js`（Day 1、2 和電影單字）、`days03-10.js`（主題單字）、`book.js`（Day 3～30）。對應 Hackers《新制多益 全新!TOEIC 單字大全》的 Day。格式和做法見 `docs/OVERVIEW.md`。
 
 ## 本機預覽
 
 ```bash
-python3 -m http.server 8612
+python3 -m http.server 8613
 ```
 
-然後打開 http://localhost:8612
+然後打開 http://localhost:8613

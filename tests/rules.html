@@ -361,7 +361,13 @@
       check("要特別處理的字，都真的在單字書裡", Object.keys(Object.assign({}, SAY_ALL, SAY_SAMANTHA)).filter(k => { const [w, p] = k.split("|"); return !W(w, p) }), []);
       check("要特別處理的例句，都真的有那個句子", SAY_IN_EX.filter(([a]) => !BOOK_WORDS.some(w => (w.ex || "").includes(a))).map(x => x[0]), []);
       pickVoice = () => ({ name: "Samantha" });
-      check("履歷表和繼續是兩種唸法", [sayAs("resume", W("resume", "n")), sayAs("resume", W("resume", "v"))], ["résumé", "resume"]);
+      check("履歷表和繼續是兩種唸法", W("resume", "n").senses.map(s => sayAs("resume", s)), ["résumé", "resume"]);
+      check("delegate 委派和代表是兩種唸法", W("delegate", "v").senses.map(s => sayAs("delegate", s)), ["delegait", "delegate"]);
+      { const two = BOOK_WORDS.filter(w => w.senses), box = w => { const d = document.createElement("div"); d.innerHTML = exHtml(w); return d };
+        check("有兩個意思的字：六個，各有兩句例句，例句裡都有那個字", [two.map(w => w.w).sort(), two.every(w => w.senses.length === 2 && w.senses.every(s => s.zh && s.exZh && s.ex.toLowerCase().includes(w.w.replace(/e$/, ""))))], [["board", "delegate", "file", "performance", "resume", "shift"], true]);
+        check("兩個意思合在一起寫，還是一個字", [W("resume", "n").pos, W("resume", "n").zh, W("file", "v").pos, W("performance", "n").pos], ["n./v.", "履歷表／繼續，重新開始", "v./n.", "n."]);
+        check("念法不同才各放一個單字喇叭", two.filter(w => box(w).querySelectorAll("[data-say-sense]").length === 2).map(w => w.w).sort(), ["delegate", "resume"]);
+        check("只有一個意思的字：畫面照舊", ["prospective", "lax"].map(t => W(t, "adj")).map(w => [box(w).querySelectorAll(".sense").length, box(w).querySelectorAll("[data-say-ex]").length]), [[0, 1], [0, 1]]) }
       check("record（紀錄）用名詞的唸法", sayAs("record", W("record", "n")), "reckord");
       check("例句裡的 close the store 唸成動詞", sayAs("The management decided to close the store."), "The management decided to cloze the store.");
       pickVoice = () => ({ name: "Google US English" });

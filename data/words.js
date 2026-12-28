@@ -4,7 +4,8 @@
    記憶句格式：{src:"英文片名/歌名", zh:"中文片名（可留空）", q:"經典對白（可省略）", note:"為什麼跟這個字有關"} */
 window.B612_DECKS = [
  {id:"d1", title:"Day 1 · 雇用", words:[
- ["resume","n.","履歷表","Please send your resume to the HR department by Friday.","請在週五前把履歷寄到人資部。","來自法文 résumé（摘要）。當動詞 resume 是「重新開始」，念法不同",null],
+ ["resume","n.","履歷表","Please send your resume to the HR department by Friday.","請在週五前把履歷寄到人資部。","履歷表來自法文 résumé（摘要）。兩個意思念法不同，重音也不同",null,
+  [["v.","繼續，重新開始","The game will resume after the rain stops.","雨停後比賽會繼續。"]]],
  ["opening","n.","（職位）空缺","We have an opening for a sales manager.","我們有一個業務經理的職缺。","open（開著的）＋ -ing：有個位子「開著」等人來坐",null],
  ["applicant","n.","申請者；應徵者","All applicants must have a driver's license.","所有應徵者都必須有駕照。","apply（申請）→ applicant（申請的人）→ application（申請書）",null],
  ["requirement","n.","必要條件","Fluent English is a requirement for this job.","英文流利是這份工作的必要條件。","require（需要）＋ -ment，多益常見 meet the requirements",null],
