@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-27 · 開張版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-28 · 不卡關版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -187,11 +187,20 @@ function adoptState(o) {
    works inside the home-screen app and needs no email at all (Supabase's "Confirm email" is turned off). The newer copy wins. */
 const SB = { client: null, user: null, state: "off", last: 0, timer: null, busy: false };
 function sbConfigured() { const c = window.B612_SUPABASE; return !!(c && c.url && c.anonKey && window.supabase) }
+/* A phone on a weak signal, or back from the background, can leave a request waiting forever. Every request to the
+   cloud gives up after NET_WAIT, so a sync always ends and can be tried again (author was stuck on the cover, 12/28). */
+let NET_WAIT = 12000;
+function fetchLimited(url, init = {}) {
+  const c = new AbortController(), given = init.signal; setTimeout(() => c.abort(), NET_WAIT);   // also covers reading the answer
+  if (given) { if (given.aborted) c.abort(); else given.addEventListener("abort", () => c.abort()) }
+  return fetch(url, Object.assign({}, init, { signal: c.signal }));
+}
+const within = (job, ms) => Promise.race([job, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
 function sbInit() {
   if (!sbConfigured()) return;
   try {
     const c = window.B612_SUPABASE;
-    SB.client = window.supabase.createClient(c.url, c.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "b612.auth" } });
+    SB.client = window.supabase.createClient(c.url, c.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "b612.auth" }, global: { fetch: fetchLimited } });
     SB.client.auth.onAuthStateChange((ev, session) => {
       const was = SB.user; SB.user = session ? session.user : null;
       if ((was && was.id) !== (SB.user && SB.user.id)) SB.admin = undefined;   // ask again who may make seed packs
@@ -2594,7 +2603,7 @@ function renderSettings() {
    Every fresh start opens on the title screen; its one tap also lets the music start. Then: no account and no
    progress → welcome (log in / sign up with the invite code / try as a guest); no profile yet → the short setup and
    story; otherwise straight to the planet. Returning from the background never shows the title again. */
-let authMode = "in", storyStep = 0, titleBusy = false;
+let authMode = "in", storyStep = 0, titleBusy = false, titleFailed = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Logging in to an existing account: start from an empty copy, so the next sync simply takes the account's progress
 // and settings (its music choice included) instead of merging this phone's guest data into it.
@@ -2604,7 +2613,7 @@ function wipeLocal() { const keep = S.settings; S = fresh(); S.settings = keep; 
 function setProfile(o) { S.profile = Object.assign({ nick: "", exam: null, perDay: 40, setup: false }, S.profile || {}, o, { t: Date.now() }); save() }
 async function sbSync() {   // wait for a sync already running, then do one more so the account's progress is here
   if (!SB.user) return;
-  for (let i = 0; i < 60 && SB.busy; i++) await sleep(100);
+  for (let i = 0; i < NET_WAIT / 50 && SB.busy; i++) await sleep(100);   // long enough for a pull and a push to give up
   await sbPull();
 }
 function route() {
@@ -2624,7 +2633,7 @@ function renderTitle() {
     <span class="title-name">B612</span>
     <span class="title-sub">單字星球</span>
     <span class="title-hello">${n ? `歡迎回來，${esc(n)}` : "&nbsp;"}</span>
-    <span class="title-tap blink" id="titleTap">點一下開始</span>
+    <span class="title-tap blink" id="titleTap">${titleBusy ? "正在拿最新的進度⋯" : "點一下開始"}</span>
   </button>
   <p class="note" style="text-align:center">${esc(APP_VERSION)}</p>`;
   anims.spin = 0.004;
@@ -2634,19 +2643,23 @@ function renderTitle() {
     if (titleBusy) return; titleBusy = true;
     // With an account, nothing is shown until the latest progress has come from the cloud (and today's time-machine
     // copy has been saved). Without a connection the title stays, the planet keeps turning, and a tap tries again.
-    const tap = document.getElementById("titleTap");
-    const say = (txt, blink) => { if (tap) { tap.textContent = txt; tap.classList.toggle("blink", blink) } anims.spin = blink ? 0.004 : 0.014 };   // turns faster while loading
-    let ok = true;
+    // The sync may draw the cover again, so the line is looked up each time.
+    const say = (txt, blink) => { const tap = document.getElementById("titleTap"); if (tap) { tap.textContent = txt; tap.classList.toggle("blink", blink) } anims.spin = blink ? 0.004 : 0.014 };   // turns faster while loading
+    // the sync library did not load with the page: only loading the page again can bring it back
+    if (!SB.client && hasSession() && titleFailed) { location.reload(); return }
+    let ok = true; const slow = setTimeout(() => say("網路有點慢，再等一下⋯", false), 5000);
     try {
       if (SB.client) {
-        const { data } = await SB.client.auth.getSession();
+        if (hasSession()) say("連線中⋯", false);
+        const { data } = await within(SB.client.auth.getSession(), NET_WAIT);
         SB.user = data && data.session ? data.session.user : null;
-        if (SB.user) { say("正在拿最新的進度⋯", false); SB.state = ""; await sbSync(); ok = SB.state === "ok" }
+        if (SB.user) { say("正在拿最新的進度⋯", false); SB.state = ""; await within(sbSync(), NET_WAIT * 2); ok = SB.state === "ok" }
       } else ok = !hasSession();
     } catch (e) { ok = false }
-    titleBusy = false;
-    if (!ok) { say("連不上網路，確認網路後再點一次", true); return }
-    SB.syncedOnce = true; route(); lineCollect();   // seeds waiting in LINE (js/line.js)
+    clearTimeout(slow); titleBusy = false;
+    if (view !== "title") return;
+    if (!ok) { titleFailed = true; say("連不上網路，確認網路後再點一次", true); return }
+    titleFailed = false; SB.syncedOnce = true; route(); lineCollect();   // seeds waiting in LINE (js/line.js)
   };
 }
 
