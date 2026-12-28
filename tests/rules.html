@@ -33,6 +33,7 @@
 <script src="../data/similar.js"></script>
 <script src="../js/app.js"></script>
 <script src="../js/earth.js"></script>
+<script src="../js/letter.js"></script>
 <script src="../js/earth-game.js"></script>
 <script src="../js/line.js"></script>
 <script>
@@ -188,6 +189,20 @@
     S.profile.bank = "topic"; check("考試前換成別本書：井裡還是背完的玫瑰座", [bankId(), wellBank()], ["topic", "hackers"]);
     S.visited = S.visited.filter(x => x !== "e-desert"); startScene("desert", true); endScene(); check("走到沙漠時記下是哪本書", S.earthLog.desert.bank, "hackers");
     learn(bankIds("topic")); check("後來又背完別本書：重看結局還是玫瑰座", wellBank(), "hackers");
+
+    sec("玫瑰的信");
+    { const wrote = n => { S.letterDays = Array.from({ length: n }, (_, i) => t0 - 40 + i) }, all = [true, true, true];
+      reset(); seenN(1130); S.visited = [...six, "e-petal", "e-land", "e-mount", "e-roses"]; S.earthLog = { roses: { d: t0 - 1, n: 1126 } }; ensureToday(); S.settings.waterHour = (new Date().getHours() + 5) % 24;
+      S.today.done = [true, true, false]; const two = canWater(); S.today.done = all.slice(); check("地球：三件事都做完才能寫信，不限時間", [two, canWater()], [false, true]);
+      S.letterDays = [t0]; const a = canWater(); S.letterDays = []; S.roseDays = [t0]; check("今天寫過信、或今天已經澆過水：不能再寫", [a, canWater()], [false, false]);
+      S.roseDays = Array.from({ length: 20 }, (_, i) => t0 - 30 + i); check("原本好感 20：不歸零，信從 0 開始算", [S.roseDays.length, lettersGot(), letterUnread()], [20, 0, false]);
+      check("寫 1、3、6、10、15、21、28 次，各收到一封", [0, 1, 2, 3, 5, 6, 9, 10, 14, 15, 20, 21, 27, 28, 40].map(n => { wrote(n); return lettersGot() }), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7]);
+      check("27 次還沒馴養，28 次已經馴養", [27, 28].map(n => { wrote(n); return tamed() }), [false, true]);
+      wrote(10); S.letterSeen = 3; const before = [letterUnread(), domeOff()]; S.letterSeen = 4; check("打開第 4 封之後：玻璃罩才放到旁邊", [before, letterUnread(), domeOff()], [[true, false], false, true]);
+      const cold = "晚上好冷⋯⋯還好有玻璃罩。"; S.letterSeen = 3; const c3 = roseLines().includes(cold); S.letterSeen = 4; check("不用玻璃罩之後，她就不會再說「還好有玻璃罩」", [c3, roseLines().includes(cold)], [true, false]);
+      const A = fresh(), B = fresh(); A.letterDays = [t0 - 2, t0 - 1]; A.letterSeen = 1; B.letterDays = [t0 - 1, t0]; B.letterSeen = 2; const M = mergeStates(A, B); check("兩台裝置：寫過的信合在一起，同一天只算一次", [M.letterDays, M.letterSeen], [[t0 - 2, t0 - 1, t0], 2]);
+      const old = fresh(); delete old.letterDays; delete old.letterSeen; const N = mergeStates(A, old); check("舊版的存檔（沒有信的紀錄）：合併後信還在", [N.letterDays.length, N.letterSeen], [2, 1]);
+      reset(); S.settings.waterHour = (new Date().getHours() + 5) % 24; ensureToday(); S.today.done = all.slice(); const off = canWater(); S.settings.waterHour = new Date().getHours(); S.today.done = [true, false, false]; check("B612 上澆水：規則跟以前一樣（固定時間、清過一座）", [off, canWater()], [false, true]) }
 
     sec("二、活火山");
     reset(); ensureToday(); { const first = S.today.v1.slice(); play(0, 8); startSession(0);

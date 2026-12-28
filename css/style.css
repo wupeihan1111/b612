@@ -270,7 +270,7 @@ button.chip{font:inherit;color:inherit;cursor:pointer;text-align:left}
 .pack .no{color:#ff9a9a}
 /* ---------- 地球 ---------- */
 .scene.camp{cursor:pointer;touch-action:auto}
-.scene.case{aspect-ratio:120/84;cursor:pointer;touch-action:auto}
+.scene.case{aspect-ratio:120/100;cursor:pointer;touch-action:auto}
 canvas.route{aspect-ratio:128/33}
 .pixi{width:48px;height:28px;image-rendering:pixelated;vertical-align:middle}
 .homestar{position:absolute;right:4%;top:3%;width:52px;height:52px;background:none;border:0;cursor:pointer}
@@ -288,3 +288,18 @@ button.skycount{pointer-events:auto;cursor:pointer;border:0;font-family:inherit;
 .cine .dialog{min-height:152px}
 .cine #gift[hidden]{display:flex!important;visibility:hidden}
 .cine #fly[hidden]{display:block!important;visibility:hidden}
+/* 玫瑰的信 (js/letter.js): the words lie on the drawn paper, so every size follows the width of the picture */
+.letter{position:relative;container-type:inline-size}
+.letter .scene{aspect-ratio:112/126;cursor:default}
+.letter.tap,.letter.tap .scene{cursor:pointer}
+.ltext,.lby{position:absolute;color:#4a3426;font-size:4.9cqw;line-height:1.75;pointer-events:none}
+.ltext{left:12.5%;right:9%;top:8.5%}
+.ltext p{width:max-content}
+.lto{margin-bottom:.5em}
+.lby{right:26%;bottom:9.5%;color:#a83a52;font-size:5.2cqw;transition:opacity .8s}
+
+.mail{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0}
+.mail button{background:none;border:0;padding:6px 0;cursor:pointer;font:inherit;font-size:12px;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:4px}
+.mail .pixi{width:100%;max-width:40px;height:auto}
+.mail button:disabled{cursor:default;color:var(--muted)}
+.mail button:disabled .pixi{filter:grayscale(1) brightness(.5);opacity:.45}

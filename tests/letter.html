@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><base href="../"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>玫瑰的信（樣稿）</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Nunito:wght@600;700;800&family=Pixelify+Sans:wght@400;600&display=swap"><link rel="stylesheet" href="css/style.css">
+<style>#app,#toast{display:none!important}
+#pv{max-width:480px;margin:0 auto;padding:14px 16px 30px;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;gap:12px}#play{display:flex;flex-direction:column;gap:10px}
+#tabs3{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}#tabs3 .btn{padding:8px 0;text-align:center}#tabs3 .on{background:var(--gold);color:#2a1d08}</style></head><body>
+<div id="app"></div><div id="toast" hidden></div>
+<main id="pv"><div><p class="note" style="margin-bottom:6px">玫瑰的信（樣稿）· 選第幾封</p><div id="tabs3"></div></div><div id="play"></div></main>
+<script>/* 只在記憶體裡，不會動到存檔 */ { const mem = {}; Storage.prototype.setItem = (k, v) => { mem[k] = String(v) }; Storage.prototype.getItem = k => k in mem ? mem[k] : null; Storage.prototype.removeItem = k => { delete mem[k] } }</script>
+<script src="data/words.js"></script><script src="data/days03-10.js"></script><script src="data/book.js"></script><script src="data/families.js"></script><script src="data/similar.js"></script><script src="js/app.js"></script><script src="js/earth.js"></script><script src="js/letter.js"></script>
+<script>
+let stopLetter = null;
+function show(n, read) {
+  stopLetter && stopLetter(); document.getElementById("tabs3").innerHTML = LETTER.TEXT.map((_, i) => `<button class="btn ${i === n ? "on" : ""}" data-n="${i}">${i + 1}</button>`).join("");
+  document.querySelectorAll("[data-n]").forEach(b => b.onclick = () => show(+b.dataset.n));
+  stopLetter = LETTER.play(document.getElementById("play"), n, { read, done: () => show((n + 1) % 7) });
+}
+show(0);
+</script></body></html>

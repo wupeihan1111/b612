@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-28 · 不卡關版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-28 · 玫瑰來信版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -122,7 +122,7 @@ function toast(msg, ms = 2600) { const t = document.getElementById("toast"); t.t
 
 /* ---------- 進度存檔 ---------- */
 const LS = "b612.v2";
-function fresh() { return { v: 2, words: {}, today: null, sunsets: [], visited: [], earthLog: {}, foxDays: [], roseDays: [], shieldDay: null, landing: null, settings: { perDay: 40, rate: 0.9, voice: "", sfx: true, waterHour: 21, music: true, musicVol: 0.5, musicSrc: "mine", musicName: "" }, custom: [], seeds: [], installHidden: false, guest: false, profile: null, storySeen: false, updatedAt: 0 } }
+function fresh() { return { v: 2, words: {}, today: null, sunsets: [], visited: [], earthLog: {}, foxDays: [], roseDays: [], letterDays: [], letterSeen: 0, shieldDay: null, landing: null, settings: { perDay: 40, rate: 0.9, voice: "", sfx: true, waterHour: 21, music: true, musicVol: 0.5, musicSrc: "mine", musicName: "" }, custom: [], seeds: [], installHidden: false, guest: false, profile: null, storySeen: false, updatedAt: 0 } }
 var canonReady = false;   // CANON is filled further down; the first load() runs before it exists
 /* A word's id can change when words are added to a bank: a seed in no bank is kept under "s-<word>" until a bank teaches
    it, and a word that also comes up in an earlier unit gets that unit's id (survey: d5-5 became b7-1). Its record then
@@ -226,7 +226,7 @@ function mergeStates(a, b) {
   });
   out.words = words;
   const uni = (p, q) => [...new Set([...(p || []), ...(q || [])])].sort((m, n) => (m > n ? 1 : m < n ? -1 : 0));
-  out.sunsets = uni(a.sunsets, b.sunsets); out.foxDays = []; out.roseDays = uni(a.roseDays, b.roseDays); out.shieldDay = a.shieldDay || b.shieldDay || null; out.visited = uni(a.visited, b.visited);
+  out.sunsets = uni(a.sunsets, b.sunsets); out.foxDays = []; out.roseDays = uni(a.roseDays, b.roseDays); out.letterDays = uni(a.letterDays, b.letterDays); out.letterSeen = Math.max(a.letterSeen || 0, b.letterSeen || 0); out.shieldDay = a.shieldDay || b.shieldDay || null; out.visited = uni(a.visited, b.visited);
   out.earthLog = Object.assign({}, a.earthLog); Object.entries(b.earthLog || {}).forEach(([id, x]) => { const y = out.earthLog[id]; if (!y || x.d < y.d) out.earthLog[id] = x });   // the earlier arrival wins
   const cust = {}; [...(a.custom || []), ...(b.custom || [])].forEach(c => { cust[c.w.toLowerCase()] = cust[c.w.toLowerCase()] || c }); out.custom = Object.values(cust);
   out.seeds = mergeSeeds(a.seeds, b.seeds);
@@ -250,7 +250,7 @@ function mergeStates(a, b) {
   out.updatedAt = Math.max(a.updatedAt || 0, b.updatedAt || 0);
   return out;
 }
-const syncKey = st => JSON.stringify([st.words, st.sunsets, st.roseDays, st.visited, st.earthLog || {}, st.custom, st.seeds || [], st.today, st.profile || null, !!st.storySeen]);
+const syncKey = st => JSON.stringify([st.words, st.sunsets, st.roseDays, st.letterDays || [], st.letterSeen || 0, st.visited, st.earthLog || {}, st.custom, st.seeds || [], st.today, st.profile || null, !!st.storySeen]);
 async function sbPull() {
   if (!SB.client || !SB.user || SB.busy || !sbSafeToSwap()) return;
   SB.busy = true; SB.state = "syncing";
@@ -965,7 +965,8 @@ function drawScene(cv, tick, opt) {
   if (opt.ash) { const ra = seeded(5); ctx.fillStyle = "#57525f"; for (let i = 0; i < 40; i++) { const [x, y] = polar(PR - 1 - ra() * 6, ra() * Math.PI * 2 + phi); ctx.fillRect(Math.round(x), Math.round(y), 1 + (i % 2), 1) } }
   // the rose: grows with the streak; a screen, thorns and (at night) the glass globe come from caring for her
   const st = opt.streak, ra = PLACES.rose + phi, love = opt.love;
-  if (love >= 3) onPlanet(ctx, SPR.screen, ra + 0.3);
+  if (love >= 3) onPlanet(ctx, SPR.screen, ra + (opt.domeBy ? 0.68 : 0.3));
+  if (opt.domeBy) onPlanet(ctx, SPR.dome, ra + 0.35);   // no longer over her, but still hers
   const rose = st === 0 ? SPR.wilt : st < 3 ? SPR.bud : st < 7 ? SPR.rose : SPR.roseBig;
   onPlanet(ctx, love >= 14 && st > 0 ? rose.map((r, j) => j === rose.length - 3 ? r.replace(/\.l/, "Ll").replace(/l\./, "lL") : r) : rose, ra);
   if (opt.dome != null) onPlanet(ctx, SPR.dome, ra, Math.round(opt.dome * 26));
@@ -1115,7 +1116,8 @@ function drawVisit(cv, stop, tick) {
 }
 
 /* The prince talks in chiptune babble, not the word-reading voice. */
-const ROSE_TALK = ["我才不怕老虎呢，我有四根刺。", "這裡好冷⋯⋯晚上記得幫我蓋玻璃罩。", "你今天有好好背單字嗎？", "我可是全宇宙獨一無二的玫瑰。", "有風！你沒有屏風嗎？", "⋯⋯謝謝你今天來看我。"];
+const ROSE_TALK = ["我才不怕老虎呢，我有四根刺。", "這裡好冷⋯⋯晚上記得幫我蓋玻璃罩。", "你今天有好好背單字嗎？", "我可是全宇宙獨一無二的玫瑰。", "有風！你沒有屏風嗎？", "⋯⋯謝謝你今天來看我。",
+  "我的花瓣，今天整理了很久喔。", "你剛剛是不是在看別的地方？", "早安。啊，我還沒睡醒呢。", "火山清乾淨了，空氣好多了。", "你不在的時候，我才沒有無聊。", "聞聞看，我是不是很香？", "那邊那棵小樹苗，要趁小的時候拔喔。", "今天的夕陽，陪我一起看吧。"];
 function babble(n) {
   if (!S.settings.sfx) return;
   whenAudio(ac => {
@@ -1131,12 +1133,16 @@ function babble(n) {
 }
 // Looking up from Earth, B612 has nothing to do on it, so its lines are its own (author, 12/25).
 const LOOK_TALK = ["從地球看，我的星球好小喔", "火山都安靜地睡著了", "我的玫瑰，你今天好嗎？", "信有收到嗎？", "櫃子裡都是朋友送的東西", "等我喔，我每天都會寫信"];
-const LOOK_ROSE = ["你寫的信，我每一封都有看。", "⋯⋯我才沒有在等你呢。", "今天的風有點大，不過我有屏風。", "你在地球，也要好好背單字喔。"];
+// [line, from which letter on, up to which letter]: what she says follows the letters he has read
+const LOOK_ROSE = [["你寫的信，我每一封都有看。"], ["⋯⋯我才沒有在等你呢。"], ["今天的風有點大，不過我有屏風。"], ["你在地球，也要好好背單字喔。"], ["地球的花，有我漂亮嗎？"], ["你那邊是白天，還是晚上？"], ["我今天開得特別好，可惜你沒看到。"], ["候鳥飛過去的時候，我有跟牠們打招呼。"], ["火山很乖，都在睡覺。"], ["你有好好吃飯嗎？我只是問問。"], ["我抬頭看，哪一顆才是地球呢？"], ["記得早點睡，不要背到太晚。"],
+  ["晚上好冷⋯⋯還好有玻璃罩。", 0, 3], ["我寄的信，你有收好嗎？", 1], ["我那天真的沒有打扮很久。", 1], ["咳、咳⋯⋯我沒事。", 3, 3],
+  ["玻璃罩放在旁邊就好，我想吹吹風。", 4], ["晚上的風涼涼的，很舒服。", 4], ["毛毛蟲今天又胖了一點。", 5], ["不知道蝴蝶是什麼顏色的？", 5], ["風把我的香味帶過去了嗎？", 6], ["我說不喜歡你，都是騙人的。", 7], ["你那麼傻，我也是。", 7], ["我會好好的，你也要幸福喔。", 7]];
+function roseLines() { const n = S.letterSeen; return LOOK_ROSE.filter(([, a = 0, b = 7]) => n >= a && n <= b).map(q => q[0]) }
 function roseTalks() { return S.roseDays.length >= 7 }
 function princeTalk(bubble, who) {
   const look = view === "b612", rose = who === "rose";
-  const pool = rose ? (look ? LOOK_ROSE : ROSE_TALK) : look ? LOOK_TALK : unlockedStops().flatMap(k => PRINCE_TALK[k] || []);
-  const line = pool[Math.floor(Math.random() * pool.length)];
+  const pool = rose ? (look ? roseLines() : ROSE_TALK) : look ? LOOK_TALK : unlockedStops().flatMap(k => PRINCE_TALK[k] || []);
+  let line; do line = pool[Math.floor(Math.random() * pool.length)]; while (line === princeTalk.last && pool.length > 1); princeTalk.last = line;   // never the same line twice in a row
   if (rose && look && !S.settings.roseMet) { S.settings.roseMet = true; save() }
   bubble.textContent = (rose ? "玫瑰：" : "") + line; bubble.hidden = false; if (!rose) jump = 6; babble(line.length);
   clearTimeout(princeTalk.t); princeTalk.t = setTimeout(() => bubble.hidden = true, 2200);
@@ -1195,14 +1201,25 @@ function render() {
   cancelAnimationFrame(anim); anim = null; anims.spin = 0;
   ensureToday();
   setTimeout(musicSync, 0);
-  app.classList.toggle("cine", ["scene", "fly", "land"].includes(view));   // little films sit in the middle of the screen (author, 12/26)
+  app.classList.toggle("cine", ["scene", "fly", "land", "letter"].includes(view));   // little films sit in the middle of the screen (author, 12/26)
   VIEWS[view]();
 }
 function skyStage() { return S.today.done.filter(Boolean).length }
 const anims = { water: null, dome: null, spin: 0, shelf: null };   // spin: the title screen turns the planet by itself
 // Soot from a day with no volcano cleared stays until the first volcano of today is cleared.
 function ashToday() { const t = today(); return S.sunsets.length > 0 && Math.min(...S.sunsets) < t - 1 && !S.sunsets.includes(t - 1) && !S.today.done.some(Boolean) }
-function canWater() { return waterHourNow() && S.today.done.some(Boolean) && !S.roseDays.includes(today()) }
+// On B612: within the watering hour, after one volcano. On Earth: a letter to the rose, at any hour, once the day's three things are done (author, 12/28).
+function canWater() {
+  if (S.roseDays.includes(today()) || S.letterDays.includes(today())) return false;
+  return onEarth() ? S.today.done.every(Boolean) : waterHourNow() && S.today.done.some(Boolean);
+}
+/* The rose's seven letters. They count the letters he has written since this began (letterDays, one a day); the older
+   affection (roseDays) is kept and goes on by itself. letterSeen: how many of hers have been opened. */
+const LETTER_AT = [1, 3, 6, 10, 15, 21, 28];
+function lettersGot() { return LETTER_AT.filter(n => S.letterDays.length >= n).length }
+function letterUnread() { return S.letterSeen < lettersGot() }
+function tamed() { return lettersGot() === LETTER_AT.length }   // after the last one the number stops; he can still write
+function domeOff() { return S.letterSeen >= 4 }   // in the fourth letter she gives up the glass globe: it stays beside her
 // Each lit star is one mastered word; the order is fixed so a word keeps its place in the sky.
 const STAR_HIT = [];
 const BRIGHT_STARS = 30, GALAXY = { ids: [] };
@@ -1213,10 +1230,10 @@ function starIds() { return ALL().filter(w => !ws(w.id).g && ws(w.id).s >= STAR_
 function sceneOpts(sky) {
   const t = today();
   const shelf = anims.shelf ? { gift: anims.shelf.gift, p: Math.min(1, (performance.now() - anims.shelf.t0) / 3600) } : null;
-  if (view === "b612") return { sky: skyStage() === 3 ? 3 : 0, jump, shelf: null, ash: false, love: S.roseDays.length, water: null, dome: skyStage() === 3 ? 0 : null, stars: stars(), starIds: starIds(), sign: 1, done: [true, true, true], streak: streak(), baobabs: [], roseHint: roseTalks() && !S.settings.roseMet };   // looking up from Earth: no volcano work here
+  if (view === "b612") return { sky: skyStage() === 3 ? 3 : 0, jump, shelf: null, ash: false, love: S.roseDays.length, water: null, dome: skyStage() === 3 && !domeOff() ? 0 : null, domeBy: domeOff(), stars: stars(), starIds: starIds(), sign: 1, done: [true, true, true], streak: streak(), baobabs: [], roseHint: roseTalks() && !S.settings.roseMet };   // looking up from Earth: no volcano work here
   const p = anims.water ? Math.min(1, (performance.now() - anims.water.t0) / 3200) : null;
-  const d = anims.dome ? Math.max(0, 1 - (performance.now() - anims.dome.t0) / 1800) : (sky === 3 ? 0 : null);
-  return { sky, jump, shelf, ash: ashToday(), love: S.roseDays.length, water: p, dome: d, stars: stars(), starIds: starIds(), sign: hasGarden() ? (thirstyIds().length || canPlant() || pendingDrawings().length ? 2 : 1) : 0, done: S.today.done, streak: streak(), baobabs: dueWords().map(w => t - ws(w.id).due).sort((a, b) => b - a) };
+  const d = anims.dome ? Math.max(0, 1 - (performance.now() - anims.dome.t0) / 1800) : (sky === 3 && !domeOff() ? 0 : null);
+  return { sky, jump, shelf, domeBy: domeOff(), ash: ashToday(), love: S.roseDays.length, water: p, dome: d, stars: stars(), starIds: starIds(), sign: hasGarden() ? (thirstyIds().length || canPlant() || pendingDrawings().length ? 2 : 1) : 0, done: S.today.done, streak: streak(), baobabs: dueWords().map(w => t - ws(w.id).due).sort((a, b) => b - a) };
 }
 function startAnim(cv, sunset, journey) {
   let last = 0; const total = ALL().length || 1;
@@ -2422,9 +2439,9 @@ function renderSettings() {
       <select id="per">${[[40, "一天一個單元（約 40 字，兩座火山對半分）"], [30, "每天 30 個"], [20, "每天 20 個"], [10, "每天 10 個"]].map(([n, l]) => `<option value="${n}" ${perDay() === n ? "selected" : ""}>${l}</option>`).join("")}</select></label>
   </section>
   <section class="sect">
-    <h3>澆水時間</h3>
-    <label for="foxh">${onEarth() ? "每天固定寫信給玫瑰的時間（這個小時內，走過一段路就能寫信，玫瑰好感 +1）" : "每天固定幫玫瑰澆水的時間（這個小時內，清過一座火山就能澆水，玫瑰好感 +1）"}
-      <select id="foxh">${Array.from({ length: 18 }, (_, i) => i + 6).map(h => `<option value="${h}" ${st.waterHour === h ? "selected" : ""}>${h}:00 – ${h}:59</option>`).join("")}</select></label>
+    <h3>${onEarth() ? "寫信給玫瑰" : "澆水時間"}</h3>
+    ${onEarth() ? `<p>每天三件事都做完，就能寫一封信，幾點都可以。寫到第 ${LETTER_AT.join("、")} 封時，玫瑰會回信。</p>` : `<label for="foxh">每天固定幫玫瑰澆水的時間（這個小時內，清過一座火山就能澆水，玫瑰好感 +1）
+      <select id="foxh">${Array.from({ length: 18 }, (_, i) => i + 6).map(h => `<option value="${h}" ${st.waterHour === h ? "selected" : ""}>${h}:00 – ${h}:59</option>`).join("")}</select></label>`}
     <p class="note">玫瑰好感 3：屏風 · 7：玫瑰會說話 · 14：四根刺 · 21：原諒你一次沒回來（連續天數不中斷）</p>
   </section>
   <section class="sect">
@@ -2504,7 +2521,7 @@ function renderSettings() {
     BGM.blob = null; if (BGM.customUrl) { URL.revokeObjectURL(BGM.customUrl); BGM.customUrl = null }
     st.musicName = ""; st.musicSrc = "mine"; saveMusic(); renderSettings(); musicSync();
   };
-  $("foxh").onchange = e => { st.waterHour = +e.target.value; save(); toast(`玫瑰會在 ${st.waterHour}:00 等你${onEarth() ? "的信" : "澆水"}`) };
+  if ($("foxh")) $("foxh").onchange = e => { st.waterHour = +e.target.value; save(); toast(`玫瑰會在 ${st.waterHour}:00 等你澆水`) };
   $("per").onchange = e => { const n = +e.target.value; st.perDay = n; setProfile({ perDay: n }); toast("明天開始，每天 " + n + " 個新字") };
   $("voice").onchange = e => { st.voice = e.target.value; save(); speak("negotiate") };
   $("rate").oninput = e => { st.rate = +e.target.value; $("rateV").textContent = st.rate.toFixed(2) + "x" };

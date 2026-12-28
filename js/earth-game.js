@@ -24,7 +24,8 @@ function earthLine(night) {
   const at = earthAt(), id = ESTOPS[at], E = examDay();
   if (E === today()) return "今天是考試的日子。去吧，你走過的每一步都算數。";
   if (ashToday()) return "昨天沒有來，風把腳印吹平了。走完第一段路，就會看清楚。";
-  if (canWater()) return `現在是寫信時間（${S.settings.waterHour}:00–${S.settings.waterHour}:59），寫封信給玫瑰吧。`;
+  if (letterUnread()) return "候鳥飛過去的時候，好像掉下了一封信。";
+  if (canWater()) return "今天的三件事都做完了，寫封信給玫瑰吧。";
   if (night) return "天黑了，你點亮的星星都在這裡。點一顆看是哪個字。";
   if (S.today.done.every(Boolean)) return `今天的路走完了，坐下來看一次${EARTH_NAMES[at]}的夕陽吧。`;
   const k = wellDone() ? 6 : at;
@@ -74,10 +75,11 @@ function renderEarth() {
     <span class="chip"><i style="background:var(--gold)"></i>點亮星星<b>${nStars}</b></span>
     <span class="chip"><i style="background:var(--leaf)"></i>${pull ? `今天要找<b>${pull}</b>${due > pull ? `<small>共 ${due} 個</small>` : ""}` : `變淡腳印<b>${due}</b>`}</span>
     <span class="chip"><i style="background:var(--ember)"></i>看過夕陽<b>${S.sunsets.length} 次</b></span>
-    <span class="chip"><i style="background:#ff8fab"></i>玫瑰好感<b>${S.roseDays.length}</b></span>
+    <span class="chip"><i style="background:#ff8fab"></i>玫瑰好感<b>${tamed() ? "已經馴養" : S.roseDays.length}</b></span>
     <button class="chip" id="caseChip"><i style="background:#9b72cf"></i>紀念物<b>${6 + earthGiftCount()} / 13</b></button>
   </div>
   ${pend ? `<button class="btn gold center" id="goNext">${pend === "e-well" ? "天快亮了，前面好像有一口井 ▸" : ROADSIDE.some(q => pend === "e-" + q.id) ? "路上好像有誰，過去看看 ▸" : "繼續往前走 ▸"}</button>` : ""}
+  ${letterUnread() ? `<button class="btn gold center" id="readBtn"><img src="${earthIcon(EARTH.S2.letter)}" class="pixi" alt="">玫瑰寄信來了，打開看看 ▸</button>` : ""}
   ${water ? `<button class="btn gold center" id="letterBtn"><img src="${earthIcon(EARTH.S2.letter)}" class="pixi" alt="">寫信給玫瑰</button>` : ""}
   <div class="list">
     ${vols.map((v, i) => earthRow(i, v.t, v.s, T.done[i] ? (i === 2 ? "找回來了" : "走完了") : v.lock ? (i === 1 ? "先走第一段" : "先學新字") : v.tag || (i === 2 ? "變淡了" : "出發"), T.done[i] ? "clean" : v.lock ? "lock" : "smoke", i === 2 ? foot : EARTH.S2.post, v.lock || T.done[i], v.cells || "")).join("")}
@@ -89,6 +91,7 @@ function renderEarth() {
   $("journeyBtn").onclick = () => go("trip"); $("caseChip").onclick = () => go("suitcase"); $("homeStar").onclick = () => go("b612");
   $("lookUp").onclick = () => { earthEve = false; earthNight = !night; if (allDone) renderEarth.day = today() + id; renderEarth2() };
   $("mbtn").onclick = () => { S.settings.music = !S.settings.music; saveMusic(); unlockAudio(); musicSync(); toast(S.settings.music ? "背景音樂開啟" : "背景音樂關閉", 1400) };
+  const rb = $("readBtn"); if (rb) rb.onclick = () => openLetter(S.letterSeen);
   const gn = $("goNext"); if (gn) gn.onclick = () => goLanding(pend);
   app.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { if (b.dataset.k === "cart") go("garden"); else startSession(+b.dataset.k) });
   bindHomeFoot(); paintBankIcons();
@@ -125,9 +128,11 @@ function renderEarth() {
     if (letterT) return; lb.disabled = true; window.scrollTo({ top: 0, behavior: "smooth" }); letterT = performance.now(); babble(5);
   };
   const lettered = () => {
-    letterT = 0; if (!S.roseDays.includes(today())) S.roseDays.push(today()); save();
-    const n = S.roseDays.length, gift = n === 3 ? "玫瑰旁邊多了一面屏風！" : n === 7 ? "玫瑰開始回信了，抬頭看 B612 也能跟她說話！" : n === 14 ? "玫瑰長出了四根刺！" : n === 21 ? "玫瑰願意原諒你一次沒來！" : n > 7 ? `玫瑰回信：「${LOOK_ROSE[n % LOOK_ROSE.length]}」` : "";
-    toast(`玫瑰好感 +1（共 ${n}）${gift ? "　" + gift : ""}`, 4200); renderEarth2();
+    letterT = 0; const over = tamed(), was = lettersGot(); if (!S.letterDays.includes(today())) S.letterDays.push(today());
+    if (over) { save(); toast(`玫瑰短短地回了一句：「${SHORT_REPLY[S.letterDays.length % SHORT_REPLY.length]}」`, 4200); renderEarth2(); return }   // her seven letters are told; the number has stopped
+    if (!S.roseDays.includes(today())) S.roseDays.push(today()); save();
+    const n = S.roseDays.length, gift = n === 3 ? "玫瑰旁邊多了一面屏風！" : n === 7 ? "玫瑰開始說話了，抬頭看 B612 就能跟她聊天！" : n === 14 ? "玫瑰長出了四根刺！" : n === 21 ? "玫瑰願意原諒你一次沒來！" : lettersGot() > was ? "" : "信還在路上。";
+    toast(`玫瑰好感 +1（共 ${n}）${gift ? "　" + gift : ""}`, 4200); if (letterUnread()) openLetter(S.letterSeen); else renderEarth2();
   };
   if (earthX == null) earthX = earthPx();
   const loop = ts => {
@@ -143,6 +148,20 @@ function renderEarth() {
     anim = requestAnimationFrame(loop);
   };
   loop(performance.now() + 1000);
+}
+const SHORT_REPLY = ["收到了。今天也辛苦了。", "我很好，你呢？", "今天的風很舒服。", "慢慢來，不用急。", "星星亮亮的，我看到了。"];
+/* A letter from the rose (js/letter.js). The next unread one comes with the birds; from the suitcase it starts with
+   the closed envelope. It counts as opened once it has been read to the end, so leaving halfway keeps the button on the main screen. */
+let LTR = { n: 0, again: false }, stopLetter = null;
+function openLetter(n, again = false) { LTR = { n, again }; go("letter") }
+function renderLetter() {
+  if (stopLetter) stopLetter(); const { n, again } = LTR;
+  const stop = LETTER.play(app, n, { stop: ESTOPS[earthAt()], read: again, done: () => {
+    stopLetter(); if (again) { go("suitcase"); return }
+    if (S.letterSeen <= n) { S.letterSeen = n + 1; save() } go("home");
+    toast(n === 6 ? "玫瑰已經馴養了。信都收在小皮箱裡" : "信收進小皮箱了，隨時可以再看", 3600);
+  } });
+  stopLetter = () => { stop(); stopLetter = null };
 }
 // draw the same screen again without jumping to the top (day ↔ night, after a letter)
 function renderEarth2() { cancelAnimationFrame(anim); anim = null; const y = window.scrollY; renderEarth(); window.scrollTo(0, y) }
@@ -236,7 +255,7 @@ function renderTrip() {
 function giftStat(id) {
   if (id === "land") return `走在地球上的第 ${today() - earthLog("land").d + 1} 天`;
   if (id === "mount") { const w = ALL().filter(x => ws(x.id).wr > 0).sort((a, b) => ws(b.id).wr - ws(a.id).wr)[0]; return w ? `最常答錯的字：${w.w}（${ws(w.id).wr} 次）` : "還沒有常答錯的字" }
-  if (id === "roses") return `玫瑰好感 ${S.roseDays.length}`;
+  if (id === "roses") return tamed() ? "玫瑰已經馴養" : `玫瑰好感 ${S.roseDays.length}`;
   if (id === "wheat") return `馴養了 ${ALL().filter(w => ws(w.id).seen).length} 個字`;
   if (id === "train") return `看過 ${S.sunsets.length} 次夕陽`;
   if (id === "desert") return `變淡的腳印：${dueWords().length} 個`;
@@ -246,8 +265,11 @@ function renderSuitcase() {
   const have = EARTH.GIFTS.map((_, i) => earthGift(i));
   app.innerHTML = `
   <div class="qtop" style="grid-template-columns:auto 1fr"><button class="btn small" id="back" aria-label="回到主畫面">✕</button><h2 style="font-size:18px">小王子的皮箱 <span class="note">${have.filter(Boolean).length} / 7 件</span></h2></div>
-  <canvas class="scene case" id="cse" width="120" height="84" role="img" aria-label="打開的皮箱，放著 ${have.filter(Boolean).length} 件地球的紀念物"></canvas>
-  <div class="card memo" id="memo"><p class="note">點一件紀念物，看小王子想起了什麼。點皮箱的蓋子就會關上。</p></div>`;
+  <canvas class="scene case" id="cse" width="120" height="100" role="img" aria-label="打開的皮箱，放著 ${have.filter(Boolean).length} 件地球的紀念物"></canvas>
+  <div class="card memo" id="memo"><p class="note">點一件紀念物，看小王子想起了什麼。點皮箱的蓋子就會關上。</p></div>
+  <div class="card"><span class="lab">玫瑰的信 ${S.letterSeen} / 7</span><div class="mail">${LETTER_AT.map((_, i) => `<button data-l="${i}" ${i < S.letterSeen ? "" : "disabled"} aria-label="第 ${i + 1} 封信${i < S.letterSeen ? "" : "，還沒收到"}"><img src="${earthIcon(EARTH.S2.letter)}" class="pixi" alt=""><span>${i + 1}</span></button>`).join("")}</div>
+    <p class="note">${letterUnread() ? "有一封新的信，還在主畫面等你打開。" : tamed() ? "點一封，再看一次。" : `${S.letterSeen ? "點一封，再看一次。" : ""}再寫 ${LETTER_AT[lettersGot()] - S.letterDays.length} 封信給她，就會收到下一封。`}</p></div>`;
+  app.querySelectorAll("[data-l]").forEach(b => b.onclick = () => openLetter(+b.dataset.l, true));
   const cv = document.getElementById("cse"), c = cv.getContext("2d"), memo = document.getElementById("memo"), ease = q => -(Math.cos(Math.PI * Math.max(0, Math.min(1, q))) - 1) / 2;
   let to = 0, t0 = -1e6, sel = -1, bye = 0, last = 0;
   const lid = () => { const t = (performance.now() - t0) / 1000; return to ? ease((t - .25) / 1.4) : 1 - ease(t / 1.4) };
@@ -263,9 +285,9 @@ function renderSuitcase() {
   cv.onclick = e => {
     if (bye) return; const p = lid(), tip = `<p class="note">點一件紀念物，看小王子想起了什麼。</p>`;
     if (!to) { if (p < .02) { move(1); memo.innerHTML = tip } return } if (p < .98) return;
-    const b = cv.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 120, y = (e.clientY - b.top) / b.height * 84; let q = -1, d = 12;
+    const b = cv.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 120, y = (e.clientY - b.top) / b.height * 100; let q = -1, d = 12;
     EARTH.CASE_AT.forEach(([a, g], n) => { const h = Math.hypot(a - x, g - 6 - y); if (h < d) { d = h; q = n } });
-    if (q < 0 || y < 31) { sel = -1; move(0); memo.innerHTML = `<p class="note">皮箱關上了。再點一下就會打開。</p>`; return }
+    if (q < 0 || y < 39) { sel = -1; move(0); memo.innerHTML = `<p class="note">皮箱關上了。再點一下就會打開。</p>`; return }
     const g = EARTH.GIFTS[q];
     if (!have[q]) { sel = -1; memo.innerHTML = `<span class="lab">${EARTH_NAMES[q] || "井"}</span><p>${q === 3 && earthAt() === 3 ? "狐狸還在跟你慢慢變熟。道別的時候，就會得到。" : "還沒走到這一站，走到那裡就會得到。"}</p>`; return }
     sel = q; memo.innerHTML = `<span class="lab">${g.name} · ${g.from}給的</span><p>${esc(g.line)}</p><p class="stat-line">${esc(giftStat(g.id))}</p>`;
@@ -295,5 +317,5 @@ function renderLook() {
   document.getElementById("back").onclick = () => go("home");
   app.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { if (b.dataset.k === "rose") { window.scrollTo({ top: 0, behavior: "smooth" }); princeTalk(bubble, "rose") } else go(b.dataset.k) });
 }
-Object.assign(VIEWS, { scene: renderScene, trip: renderTrip, suitcase: renderSuitcase, b612: renderLook });
+Object.assign(VIEWS, { scene: renderScene, trip: renderTrip, suitcase: renderSuitcase, letter: renderLetter, b612: renderLook });
 render();   // everything is loaded: show the cover

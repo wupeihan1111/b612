@@ -173,7 +173,7 @@ const EARTH = (() => {
     { id: "desert", name: "一張畫：箱子裡的羊", from: "飛行員", rows: ["FFFFFFFFFFFF", "FFFkkkkkkkFF", "FFkFFFFFkkFF", "FkkkkkkkFkFF", "FkFFFFFkFkFF", "FkFkFkFkFkFF", "FkFFFFFkkFFF", "FkkkkkkkFFFF", "FFFFFFFFFFFF"], line: "飛行員說：「這是箱子，你要的羊就在裡面。」" },
     { id: "well", name: "井的小水桶", from: "井", rows: ["..nnnn..", ".n....n.", "nccccccn", "nNNNNNNn", "NnNNnNNN", "kkkkkkkk", ".nNNnNn.", ".nnnnnn."], line: "這水真甜，因為我們走了一整夜，因為你自己拉起了繩子。" },
   ];
-  const CASE_AT = [[27, 50], [49, 50], [71, 50], [93, 50], [33, 73], [60, 73], [88, 73]];
+  const CASE_AT = [[32, 58], [51, 58], [69, 58], [88, 58], [35, 83], [60, 83], [85, 83]];
   const CASE = [".kk...", "k..k..", "nnnnnn", "nNNNNn", "hNNNNh", "nnnnnn"];
   const CART0 = S2.cart.map((q, i) => i < 4 ? q.replace(/./g, ".") : q);   // no seeds yet: an empty cart
   const CASE9 = ["..kkkk..", "..k..k..", "nnnnnnnn", "nNNNNNNn", "hNNNNNNh", "nNNNNNNn", "nnnnnnnn"];
@@ -196,19 +196,20 @@ const EARTH = (() => {
   }
   function suitcase(c, k, have, sel, p = 1) {   // have: one true/false per souvenir
       // p: 0 shut, 1 wide open
-    c.imageSmoothingEnabled = false; box(c, 0, 0, 120, 84, "#151b45"); const r = seeded(5); for (let i = 0; i < 30; i++) box(c, Math.floor(r() * 120), Math.floor(r() * 60), 1, 1, (k + i * 3) % 30 < 4 ? "#fff" : "#4d5088"); box(c, 0, 72, 120, 12, "#3a3866");
-const up = Math.round(26 * cl(p * 2 - 1));   // the lid seen from inside, once it is past upright
-    if (up > 1) { box(c, 14, 30 - up, 92, up, "#5a3a24"); box(c, 15, 31 - up, 90, up - 1, "#9c6c46"); if (up > 5) { box(c, 18, 34 - up, 84, up - 5, "#7a3f4c"); for (let y = 35 - up; y < 29; y += 4) for (let x = 20 + ((y + up) % 8 > 3 ? 3 : 0); x < 101; x += 6) box(c, x, y, 1, 1, "#9a5766") } }
-    box(c, 12, 30, 96, 50, "#5a3a24"); box(c, 13, 31, 94, 48, "#9c6c46"); box(c, 16, 33, 88, 43, "#54303c"); box(c, 16, 52, 88, 2, "#9c6c46"); [38, 60, 82].forEach(x => box(c, x, 33, 1, 19, "#9c6c46")); [49, 71].forEach(x => box(c, x, 54, 1, 22, "#9c6c46"));
-    [[13, 31], [104, 31], [13, 76], [104, 76]].forEach(([x, y]) => box(c, x, y, 3, 3, "#f2c14e")); box(c, 30, 29, 5, 3, "#f2c14e"); box(c, 85, 29, 5, 3, "#f2c14e");
+    // the picture is 120 × 100: a case 82 wide and 54 deep, its lid 34 high when open (it used to look flat; author, 12/28)
+    c.imageSmoothingEnabled = false; box(c, 0, 0, 120, 100, "#151b45"); const r = seeded(5); for (let i = 0; i < 34; i++) box(c, Math.floor(r() * 120), Math.floor(r() * 80), 1, 1, (k + i * 3) % 30 < 4 ? "#fff" : "#4d5088"); box(c, 0, 85, 120, 15, "#3a3866");
+    const up = Math.round(34 * cl(p * 2 - 1));   // the lid seen from inside, once it is past upright
+    if (up > 1) { box(c, 21, 38 - up, 78, up, "#5a3a24"); box(c, 22, 39 - up, 76, up - 1, "#9c6c46"); if (up > 5) { box(c, 25, 42 - up, 70, up - 5, "#7a3f4c"); for (let y = 43 - up; y < 37; y += 4) for (let x = 27 + ((y + up) % 8 > 3 ? 3 : 0); x < 94; x += 6) box(c, x, y, 1, 1, "#9a5766") } }
+    box(c, 19, 38, 82, 54, "#5a3a24"); box(c, 20, 39, 80, 52, "#9c6c46"); box(c, 23, 41, 74, 47, "#54303c"); box(c, 23, 62, 74, 2, "#9c6c46"); [41, 60, 78].forEach(x => box(c, x, 41, 1, 21, "#9c6c46")); [47, 72].forEach(x => box(c, x, 64, 1, 24, "#9c6c46"));
+    [[20, 39], [97, 39], [20, 88], [97, 88]].forEach(([x, y]) => box(c, x, y, 3, 3, "#f2c14e")); box(c, 34, 37, 5, 3, "#f2c14e"); box(c, 81, 37, 5, 3, "#f2c14e");
     GIFTS.forEach((g, i) => { const [x, y] = CASE_AT[i]; if (!have[i]) { c.globalAlpha = .55 + .25 * Math.sin((k + i * 9) / 8); stand(c, SOUV.mystery, x, y); c.globalAlpha = 1; return } const on = i === sel, w = g.rows[0].length; put(c, g.rows, Math.round(x - w / 2), y - g.rows.length + 1 - (on && k % 8 < 4 ? 1 : 0)); if (on && k % 8 < 5) box(c, x, y - 14, 1, 1, "#f2c14e"); if (on) star(c, Math.round(x + w / 2 + 1), y - g.rows.length, k % 6 < 3) });
-    box(c, 50, 80, 20, 1, "#5a3a24"); box(c, 50, 80, 2, 3, "#5a3a24"); box(c, 68, 80, 2, 3, "#5a3a24"); box(c, 51, 82, 18, 2, "#7a5236");   // handle
-    const h = Math.round(50 * cl(1 - p * 2)); if (h < 1) return;   // the lid seen from outside, swinging up towards us
-    const g = Math.round(Math.sin(cl(p * 2) * Math.PI / 2) * 4), x0 = 12 - g, w = 96 + g * 2, yy = v => 30 + Math.round(v * h / 50);
-    box(c, x0, 30, w, h, "#5a3a24"); if (h < 3) return; box(c, x0 + 1, 31, w - 2, h - 2, "#9c6c46"); box(c, x0 + 1, 31, w - 2, 1, "#c79a5e");
-    for (let x = x0 + 4; x < x0 + w - 4; x += 4) { box(c, x, yy(4), 2, 1, "#c79a5e"); box(c, x, yy(45), 2, 1, "#c79a5e") }
-    [30, 85].forEach(x => { box(c, x, 31, 5, h - 2, "#7a5236"); box(c, x, 31, 1, h - 2, "#5a3a24"); const by = yy(38); if (h > 14) { box(c, x - 1, by, 7, 5, "#f2c14e"); box(c, x + 1, by + 1, 3, 3, "#7a5236") } });
-    if (h > 10) [[x0, 30], [x0 + w - 3, 30], [x0, 27 + h], [x0 + w - 3, 27 + h]].forEach(([x, y]) => box(c, x, y, 3, 3, "#f2c14e"));
+    box(c, 50, 92, 20, 1, "#5a3a24"); box(c, 50, 92, 2, 4, "#5a3a24"); box(c, 68, 92, 2, 4, "#5a3a24"); box(c, 51, 95, 18, 2, "#7a5236");   // handle
+    const h = Math.round(54 * cl(1 - p * 2)); if (h < 1) return;   // the lid seen from outside, swinging up towards us
+    const g = Math.round(Math.sin(cl(p * 2) * Math.PI / 2) * 4), x0 = 19 - g, w = 82 + g * 2, yy = v => 38 + Math.round(v * h / 54);
+    box(c, x0, 38, w, h, "#5a3a24"); if (h < 3) return; box(c, x0 + 1, 39, w - 2, h - 2, "#9c6c46"); box(c, x0 + 1, 39, w - 2, 1, "#c79a5e");
+    for (let x = x0 + 4; x < x0 + w - 4; x += 4) { box(c, x, yy(4), 2, 1, "#c79a5e"); box(c, x, yy(49), 2, 1, "#c79a5e") }
+    [34, 81].forEach(x => { box(c, x, 39, 5, h - 2, "#7a5236"); box(c, x, 39, 1, h - 2, "#5a3a24"); const by = yy(41); if (h > 14) { box(c, x - 1, by, 7, 5, "#f2c14e"); box(c, x + 1, by + 1, 3, 3, "#7a5236") } });
+    if (h > 10) [[x0, 38], [x0 + w - 3, 38], [x0, 35 + h], [x0 + w - 3, 35 + h]].forEach(([x, y]) => box(c, x, y, 3, 3, "#f2c14e"));
   }
   /* The suitcase's own sound, in place of the glass cabinet's bells: two brass latches, then old leather creaking.
      A creak is stick and slip: a slow buzz sliding in pitch through two resonances, in a few uneven groans. */
