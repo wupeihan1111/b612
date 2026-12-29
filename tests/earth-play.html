@@ -23,7 +23,7 @@ function fake(at, o = {}) {
   use.forEach((id, i) => S.words[id] = { s: i < 386 ? 4 : 2, seen: true, due: i > 500 && i < 552 ? t : t + 3, wr: i === 520 ? 6 : 0, t: i + 1 });
   ids.filter(id => !bank.includes(id) && !S.words[id]).slice(0, 24).forEach((id, i) => S.words[id] = { s: [5, 3, 1, 4, 2, 5, 0, 3, 4, 1, 2, 5][i % 12], seen: true, g: true, plot: i, due: [2, 8, 15].includes(i) ? t : t + 3, wr: 0, t: 1 });   // plants in the cart
   if (o.done) { ensureToday(); S.today.done = [true, true, true] }
-  earthX = null; earthNight = earthEve = false; earthGifts = []; renderEarth.day = null; lookHome = false; S.today = o.done ? S.today : null; ensureToday(); go("home");
+  earthX = null; earthNight = earthEve = false; S.settings.giftWait = []; renderEarth.day = null; lookHome = false; S.today = o.done ? S.today : null; ensureToday(); go("home");
 }
 const B = [["出發去地球前", () => fake(-1)], ["路上：三片花瓣的花", () => fake(0, { n: 1077 })], ["路上：賣止渴藥的人", () => fake(4, { n: 1229 })], ...EARTH_NAMES.map((n, i) => [`${i + 1} ${n}`, () => fake(i)]), ["走到井", () => fake(5, { exam: 0 })], ...LETTER_AT.map((n, i) => [`寫信，收到第 ${i + 1} 封`, () => fake(3, { done: true, love: 20 + n - 1, wrote: n - 1 })]), ["寫信，沒有回信的日子", () => fake(3, { done: true, love: 21, wrote: 1 })], ["七封都收到了", () => fake(5, { done: true, love: 48, wrote: 28 })]];
 document.getElementById("bar").innerHTML = `<p>假的進度，只在這台電腦上試玩，不會動到你的存檔。</p>` + `<button class="btn" id="cover">看這一站的封面</button>` + B.map(([n], i) => `<button class="btn" data-b="${i}">${n}</button>`).join("");

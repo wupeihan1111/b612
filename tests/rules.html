@@ -255,8 +255,14 @@
       check("暱稱、考試日期等：比較新的那份勝出", mergeStates(a, b).profile.nick, "新") }
     { reset(); S.settings.musicSrc = "chip"; S.profile.music = { on: true, src: "mine", vol: 0.4 }; applyAccountMusic();
       check("背景音樂跟著帳號", [S.settings.musicSrc, S.settings.music, S.settings.musicVol], ["mine", true, 0.4]) }
-    { reset(); S.settings.musicName = ""; S.profile.music = { on: true, src: "custom", vol: 0.5 }; applyAccountMusic();
-      check("帳號選的是別支手機的音樂檔：這支改播小王子", S.settings.musicSrc, "mine") }
+    { reset(); S.profile.music = { on: true, src: "custom", vol: 0.5 }; applyAccountMusic();
+      check("以前選了自己的音樂檔：改播小王子", S.settings.musicSrc, "mine") }
+    { reset(); check("書還沒背完：不出現換書或複習的選擇", bankDoneCard(), "");
+      bankIds(bankId()).forEach((id, i) => S.words[id] = { s: i < 5 ? 2 : 4, seen: true, due: today() + 3, wr: 0, t: 1 }); byIdCache.clear();
+      const card = bankDoneCard();
+      check("書背完了：兩個選擇，並說出還有幾個字不熟", [card.includes('id="nextBank"'), card.includes('id="stayBank"'), card.includes("其中 5 個還沒記熟")], [true, true, true]);
+      S.settings.stayBank = bankId();
+      check("選了繼續複習：只留一個小按鈕", [bankDoneCard().includes('id="nextBank"'), bankDoneCard().includes('id="stayBank"')], [true, false]) }
 
     sec("登入既有帳號");
     { reset({ nick: "測試", perDay: 20, t: Date.now() }); learn(UNITS.hackers[0].ids.slice(0, 5)); const account = copy(A); account.profile = { ...account.profile, nick: "本人", perDay: 40, t: 1 };

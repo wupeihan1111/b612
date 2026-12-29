@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-29 · 不迷路版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-30 · 親手收下版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -160,12 +160,12 @@ function migrate(st) {
 function load() { try { const r = localStorage.getItem(LS); if (r) { const o = migrate(JSON.parse(r)); return Object.assign(fresh(), o, { settings: Object.assign(fresh().settings, o.settings) }) } } catch (e) { } return fresh() }
 let S = load();
 /* Music on/off, track and volume follow the account: they live in S.profile.music, which syncs like the nickname.
-   A song picked from this phone's files stays on this phone, so another device falls back to 小王子. */
+   Only the story's own songs (author, 12/30): a file picked in an older version turns back into 小王子. */
 function saveMusic() { S.profile = Object.assign({ nick: "", exam: null, perDay: 40, setup: false }, S.profile || {}, { music: { on: !!S.settings.music, src: S.settings.musicSrc, vol: S.settings.musicVol }, t: Date.now() }); save() }
 function applyAccountMusic() {
   const m = S.profile && S.profile.music; if (!m) return;
   S.settings.music = !!m.on; if (m.vol) S.settings.musicVol = m.vol;
-  S.settings.musicSrc = m.src === "custom" && !S.settings.musicName ? "mine" : (m.src || "mine");
+  S.settings.musicSrc = m.src === "chip" ? "chip" : "mine";
 }
 function save() { S.updatedAt = Date.now(); try { localStorage.setItem(LS, JSON.stringify(S)) } catch (e) { toast("存檔失敗：瀏覽器不允許儲存資料，請關閉無痕模式。") } sbSchedulePush() }
 function exportCode() { return btoa(unescape(encodeURIComponent(JSON.stringify(S)))) }
@@ -183,9 +183,9 @@ function forceRestore(o) {
   try { localStorage.setItem(LS, JSON.stringify(S)) } catch (e) { }
   if (SB.user) { clearTimeout(SB.timer); sbPush() }
 }
-// Sound settings belong to this device (its voices, its music file), so progress from elsewhere keeps them as they are here.
+// Sound settings belong to this device (its voices, its volume), so progress from elsewhere keeps them as they are here.
 function adoptState(o) {
-  const local = S.settings, keep = ["music", "musicVol", "musicSrc", "musicName", "voice", "rate", "sfx"];
+  const local = S.settings, keep = ["music", "musicVol", "musicSrc", "voice", "rate", "sfx"];
   o = migrate(o);
   const settings = Object.assign(fresh().settings, o.settings);
   keep.forEach(k => settings[k] = local[k]);
@@ -667,8 +667,8 @@ document.addEventListener("visibilitychange", () => {
 });
 
 /* ---------- 背景音樂 ----------
-   An original 3/4 music-box waltz played on the same Web Audio engine as the sound effects, or a file the player
-   picked from their own phone (kept in this browser's IndexedDB, never uploaded). Music pauses while learning. */
+   The story's own songs (小王子, or the quieter music-box waltz), played on the same Web Audio engine as the sound
+   effects. Music pauses while learning. */
 const SONG = [   // [bass, chord tones, melody [step, midi, length in eighths]] — 6 eighths per bar, G major
   [43, [59, 62], [[0, 74, 2], [2, 71, 1], [3, 74, 1], [4, 79, 2]]],
   [40, [59, 64], [[0, 78, 2], [2, 76, 1], [3, 74, 1], [4, 71, 2]]],
@@ -689,8 +689,7 @@ const SONG = [   // [bass, chord tones, melody [step, midi, length in eighths]] 
 ];
 /* The waltz is a real audio file in the site (audio/*.m4a, rendered from SONG), looped by an <audio> element that
    lives in the page. That is the most dependable way to get sound in an iPhone home-screen app. */
-const BGM = { el: null, chipUrl: ["audio/b612-waltz.m4a", "audio/b612-waltz-night.m4a"], mineUrl: "audio/my-song.m4a", blob: null, customUrl: null, night: false, ducked: false, err: "" };
-function customReady() { return S.settings.musicSrc === "custom" && BGM.blob }
+const BGM = { el: null, chipUrl: ["audio/b612-waltz.m4a", "audio/b612-waltz-night.m4a"], mineUrl: "audio/my-song.m4a", night: false, ducked: false, err: "" };
 function musicWanted() { return S.settings.music && audioUnlocked && !document.hidden && !sceneHush && view !== "learn" && view !== "quiz" }
 let sceneHush = false;   // at the well the music stops until the bucket is up
 /* Two ways to play: a hidden <audio> element (Safari), or a looping Web Audio buffer on the same engine as the
@@ -709,7 +708,7 @@ function waLoad(url) {
 /* The spot is also kept in sessionStorage, so it survives iPhone reloading the page after a short swipe away.
    sessionStorage is emptied when the page is really closed (swiped away in the app switcher), and anything older
    than 10 minutes is ignored too, so a fresh start begins the song from the top. */
-const songKey = url => url && url.startsWith("blob:") ? "custom" : url;
+const songKey = url => url;
 const MUSIC_RESUME_MS = 10 * 60 * 1000;
 try { localStorage.removeItem("b612.musicPos") } catch (e) { }   // older versions kept it forever
 BGM.waPos = (() => {
@@ -752,8 +751,7 @@ function mediaEl() {
 }
 function musicSync() {
   BGM.night = !!(S.today && skyStage() === 3);
-  if (customReady() && !BGM.customUrl) BGM.customUrl = URL.createObjectURL(BGM.blob);
-  const src = customReady() ? BGM.customUrl : S.settings.musicSrc === "mine" ? BGM.mineUrl : (BGM.chipUrl[BGM.night ? 1 : 0] || BGM.chipUrl[0]);
+  const src = S.settings.musicSrc === "mine" ? BGM.mineUrl : (BGM.chipUrl[BGM.night ? 1 : 0] || BGM.chipUrl[0]);
   const want = musicWanted() && src;
   if (BGM.engine === "wa") {
     if (BGM.el && !BGM.el.paused) BGM.el.pause();
@@ -788,9 +786,11 @@ function musicDuck(on) {
   BGM.ducked = on; const v = Math.min(1, S.settings.musicVol * (on ? 0.3 : 1));
   if (BGM.el) BGM.el.volume = v; if (BGM.waGain && AC) BGM.waGain.gain.setTargetAtTime(v, AC.currentTime, 0.1);
 }
-function idb() { return new Promise((res, rej) => { const r = indexedDB.open("b612", 1); r.onupgradeneeded = () => r.result.createObjectStore("files"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) }) }
-function idbDo(mode, fn) { return idb().then(db => new Promise((res, rej) => { const q = fn(db.transaction("files", mode).objectStore("files")); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error) })) }
-if (S.settings.musicName) idbDo("readonly", st => st.get("bgm")).then(b => { if (b) { BGM.blob = b; musicSync() } }).catch(() => { });
+// songs picked from the phone (before 12/30) are gone: back to 小王子, and the copy kept in this browser is cleared
+if (S.settings.musicSrc === "custom" || S.settings.musicName) {
+  if (S.settings.musicSrc === "custom") S.settings.musicSrc = "mine";
+  delete S.settings.musicName; try { localStorage.setItem(LS, JSON.stringify(S)); indexedDB.deleteDatabase("b612") } catch (e) { }
+}
 function whenAudio(fn) {
   const ac = audio(); if (!ac) return;
   if (ac.state === "running") fn(ac); else ac.resume().then(() => fn(ac)).catch(() => { });
@@ -1212,7 +1212,7 @@ function render() {
   cancelAnimationFrame(anim); anim = null; anims.spin = 0;
   ensureToday();
   setTimeout(musicSync, 0);
-  app.classList.toggle("cine", ["scene", "fly", "land", "letter"].includes(view));   // little films sit in the middle of the screen (author, 12/26)
+  app.classList.toggle("cine", ["scene", "fly", "land", "letter", "gift"].includes(view));   // little films sit in the middle of the screen (author, 12/26)
   VIEWS[view]();
 }
 function skyStage() { return S.today.done.filter(Boolean).length }
@@ -1291,10 +1291,31 @@ function deadRound() {
 // #station opens the transfer station, #line the page that links LINE (the button in the bot's welcome card)
 function openFromHash() { const v = { "#station": "station", "#line": "line" }[location.hash]; if (!v || !VIEWS[v]) return false; history.replaceState(null, "", location.pathname + location.search); go(v); return true }
 window.addEventListener("hashchange", () => { if (!["title", "welcome", "auth", "reset", "setup", "story", "learn", "quiz"].includes(view)) openFromHash() });
+/* Every word of this book has been met once (author, 12/30): say plainly that there are two ways on, another book or
+   more practice on the words that are not firm yet. After he picks practice it shrinks to one small button. */
+function shakyWords() { return bankIds(bankId()).filter(id => ws(id).seen && ws(id).s < 4).length }
+function bankDoneCard() {
+  if (!bankProgress(bankId()).done) return "";
+  if (S.settings.stayBank === bankId()) return `<button class="btn small" id="nextBank" style="align-self:center">換一本單字書</button>`;
+  const n = shakyWords();
+  return `<div class="install" id="bankDone">
+    <b>這本單字書的新字都學完了，${bankById(bankId()).star}完整亮起！</b>
+    <span>${n ? `每個字你都背過一次了，其中 ${n} 個還沒記熟，還不是星星。接下來想做什麼？` : "每個字都記熟，變成星星了。接下來想做什麼？"}</span>
+    <div class="row" style="gap:8px"><button class="btn small" id="nextBank" style="flex:1;text-align:center">換一本單字書</button><button class="btn small gold" id="stayBank" style="flex:1;text-align:center">繼續複習</button></div>
+    <span class="note">之後隨時都可以換書，背過的字和複習都會留著。</span>
+  </div>`;
+}
+// 繼續複習: today's share first, then the extra ones; nothing due means today is finished
+function keepReviewing() {
+  S.settings.stayBank = bankId(); save();
+  const due = dueWords().length;
+  if (due && !S.today.done[2]) startSession(2); else if (due) startSession(3);
+  else { renderHome(); toast("今天要複習的字都做完了，到了該複習的日子，它們會再回來", 3200) }
+}
 // the lower part of both home screens: next word bank, notes, backup and install reminders, the three big buttons
 function homeFoot() {
   const showInstall = !isStandalone() && !S.installHidden;
-  return `${bankProgress(bankId()).done ? `<button class="btn gold center" id="nextBank">${bankIcon(bankId())} ${bankById(bankId()).star}完整亮起了！要不要選下一個單字庫？</button>` : ""}
+  return `${bankDoneCard()}
   <p class="note">${onEarth() ? "每件事每天做一次，午夜會重新開始；沒做的不會留到明天。" : "每座火山每天只能清一次，午夜會重新冒煙；沒清的機會不會留到明天。"}</p>
   ${needBackup() ? `<div class="install" id="bk">
     <b>試玩的進度只存在這支手機裡</b>
@@ -1318,6 +1339,7 @@ function bindHomeFoot() {
   const bk = document.getElementById("bkCopy"); if (bk) bk.onclick = () => copyBackup(() => renderHome());
   const bu = document.getElementById("bkUp"); if (bu) bu.onclick = () => { authMode = "up"; go("auth") };
   const nb = document.getElementById("nextBank"); if (nb) nb.onclick = () => go("banks");
+  const sb = document.getElementById("stayBank"); if (sb) sb.onclick = keepReviewing;
   paintBankIcons();
   const hi = document.getElementById("hideInstall"); if (hi) hi.onclick = () => { S.installHidden = true; save(); renderHome() };
 }
@@ -2467,11 +2489,7 @@ function renderSettings() {
     <label style="flex-direction:row;align-items:center;gap:8px" for="mus"><input type="checkbox" id="mus" ${st.music ? "checked" : ""}> 播放背景音樂（做題時會自動暫停）</label>
     <label for="mvol">音量 <input type="range" id="mvol" min="0.1" max="1" step="0.05" value="${st.musicVol}"></label>
     <label for="msrc">曲目
-      <select id="msrc"><option value="mine" ${st.musicSrc === "mine" ? "selected" : ""}>小王子</option><option value="chip" ${st.musicSrc !== "custom" && st.musicSrc !== "mine" ? "selected" : ""}>八音盒（比較安靜）</option>${st.musicName ? `<option value="custom" ${st.musicSrc === "custom" ? "selected" : ""}>我的音樂：${esc(st.musicName)}</option>` : ""}</select></label>
-    <div class="row" style="justify-content:flex-start;flex-wrap:wrap"><label class="btn small" for="mfile" style="display:inline-block;cursor:pointer">選擇手機裡的音樂檔</label>
-      <input type="file" id="mfile" accept="audio/*" hidden>
-      ${st.musicName ? `<button class="btn small" id="mdel">移除我的音樂</button>` : ""}</div>
-    <p class="note">也可以換成手機裡的音樂檔，只存在這支手機，不會上傳。Apple Music、Spotify 的歌沒辦法選。</p>
+      <select id="msrc"><option value="mine" ${st.musicSrc === "mine" ? "selected" : ""}>小王子</option><option value="chip" ${st.musicSrc !== "mine" ? "selected" : ""}>八音盒（比較安靜）</option></select></label>
   </section>
   <section class="sect">
     <h3>發音</h3>
@@ -2524,21 +2542,6 @@ function renderSettings() {
   $("mvol").oninput = e => { st.musicVol = +e.target.value; musicSync() };
   $("mvol").onchange = () => saveMusic();
   $("msrc").onchange = e => { st.musicSrc = e.target.value; saveMusic(); musicSync() };
-  $("mfile").onchange = async e => {
-    const f = e.target.files && e.target.files[0]; if (!f) return;
-    if (f.size > 30 * 1024 * 1024) { toast("檔案太大了，請選 30MB 以下的音樂檔"); return }
-    try {
-      await idbDo("readwrite", s2 => s2.put(f, "bgm"));
-      BGM.blob = f; if (BGM.customUrl) { URL.revokeObjectURL(BGM.customUrl); BGM.customUrl = null }
-      st.musicName = f.name.replace(/\.[^.]+$/, ""); st.musicSrc = "custom"; st.music = true; saveMusic();
-      toast("已換成你的音樂"); renderSettings(); musicSync();
-    } catch (err) { toast("這個檔案沒辦法存進來，換一個音樂檔試試") }
-  };
-  const md = $("mdel"); if (md) md.onclick = async () => {
-    try { await idbDo("readwrite", s2 => s2.delete("bgm")) } catch (err) { }
-    BGM.blob = null; if (BGM.customUrl) { URL.revokeObjectURL(BGM.customUrl); BGM.customUrl = null }
-    st.musicName = ""; st.musicSrc = "mine"; saveMusic(); renderSettings(); musicSync();
-  };
   if ($("foxh")) $("foxh").onchange = e => { st.waterHour = +e.target.value; save(); toast(`玫瑰會在 ${st.waterHour}:00 等你澆水`) };
   $("per").onchange = e => { const n = +e.target.value; st.perDay = n; setProfile({ perDay: n }); toast("明天開始，每天 " + n + " 個新字") };
   $("voice").onchange = e => { st.voice = e.target.value; save(); speak("negotiate") };
@@ -2998,7 +3001,7 @@ function renderAbout() {
     <h3>隱私說明</h3>
     <p class="note"><b>存了什麼：</b>註冊時的 Email、暱稱、考試日期，以及學習進度（每個字學到哪裡、夕陽、玫瑰等）。雲端每天另外保留一份前一天的進度，最多 ${SNAP_DAYS} 天，給「進度時光機」用。</p>
     <p class="note"><b>誰看得到：</b>只有你自己能讀寫自己的進度，其他使用者看不到。網站管理者在後台看得到 Email 和進度資料，但不會拿去做別的用途，也不會給任何人。</p>
-    <p class="note"><b>沒有的東西：</b>沒有廣告、沒有追蹤。音樂檔如果是你自己選的，只存在你的手機裡，不會上傳。</p>
+    <p class="note"><b>沒有的東西：</b>沒有廣告、沒有追蹤。</p>
     <p class="note"><b>試玩：</b>沒有註冊時，進度只存在這支手機的瀏覽器裡。</p>
     <p class="note"><b>怎麼刪除：</b>設定 → 帳號 → 刪除帳號。雲端的進度和時光機會一起刪掉，沒辦法復原。</p>
     <p class="note">網站的字型由 Google Fonts 提供，帳號與進度存放在 Supabase。</p>

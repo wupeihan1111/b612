@@ -253,7 +253,6 @@ const EARTH = (() => {
     if (id === "train") { stand(c, S2.man, 104, 73); box(c, 109, 66, 2, 3, k % 10 < 8 ? "#ff8a3d" : "#ffd97a") }
     if (id === "desert") stand(c, S2.pilot, x + 13, 74);
     stand(c, o.walking ? walkSpr(k) : k % 40 < 2 ? SPR.prince2 : SPR.prince, x, 73 - Math.round(Math.sin((o.jump || 0) / 6 * Math.PI) * 4));
-    if (o.gift) { const p = o.gift.p, w = o.gift.rows[0].length, f = cl((p - .45) / .35), gx = x + (-9 - 0) * f, gy = 48 + 18 * f - Math.sin(f * Math.PI) * 8; if (p < .82) { put(c, o.gift.rows, gx - w / 2, gy - o.gift.rows.length / 2); if (p < .45 && k % 6 < 3) star(c, Math.round(x + w / 2 + 3), 43, true) } else if (k % 4 < 2) { star(c, x - 13, 64, true); star(c, x - 4, 65, false) } }
     if (o.letter != null) { const f = ease(cl(o.letter / .7)), lx = x + (100 - x) * f, ly = 50 - 41 * f + Math.sin(f * Math.PI) * -6; if (o.letter < .7) { put(c, S2.letter, lx - 6, ly - 4); for (let i = 1; i < 4; i++) box(c, lx - 6 - i * 3, ly + 3 + i * 2, 1, 1, "#fff6a8") } else { const hy = 20 - Math.round((o.letter - .7) * 14); box(c, 98, hy, 2, 1, "#ff7a9a"); box(c, 101, hy, 2, 1, "#ff7a9a"); box(c, 97, hy + 1, 7, 2, "#ff7a9a"); box(c, 98, hy + 3, 5, 1, "#ff7a9a"); box(c, 99, hy + 4, 3, 1, "#ff7a9a"); box(c, 100, hy + 5, 1, 1, "#ff7a9a") } }
   }
   // the route on the ground, in place of the star map: this stop on the left, the next one on the right, and the

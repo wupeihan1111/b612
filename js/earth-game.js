@@ -3,7 +3,7 @@
    (onEarth, earthAt, earthMark, pendingEarth). This file puts them on the screen. */
 const EARTH_NAMES = ["沙漠的夜裡", "高山", "玫瑰園", "麥田", "火車站", "沙漠"];
 let earthEve = false;      // the day's three things were finished just now: sunset first, then the stars
-let earthNight = false, earthTurn = 0, earthGifts = [], earthX = null;
+let earthNight = false, earthTurn = 0, earthX = null;
 const earthPx = () => [30, 60, 90][(S.today.done[0] ? 1 : 0) + (S.today.done[1] ? 1 : 0)];
 
 /* ---------- 走到哪裡 ---------- */
@@ -48,6 +48,7 @@ function earthRow(key, t, s, tag, cls, rows, lock, cells = "") {
   return `<button class="btn vol" data-k="${key}" ${lock ? "disabled" : ""}><img src="${earthIcon(rows)}" class="pixi" alt=""><span><span class="t">${t}</span><br><span class="s">${esc(s)}</span>${cells}</span><span class="tag ${cls}">${tag}</span></button>`;
 }
 function renderEarth() {
+  if (giftWait().length) { go("gift"); return }   // a souvenir is still in his hands
   const { T, due, st, nStars, thirsty, allDone, pull, vols } = homeData(), at = earthAt(), id = ESTOPS[at], name = EARTH_NAMES[at], leg = earthLeg(), pend = pendingLanding(), water = canWater(), can = canPlant();
   const eve = allDone && earthEve; if (allDone && !eve && renderEarth.day !== today() + id) { earthNight = true; renderEarth.day = today() + id }   // later the same evening: the stars are out
   if (!allDone && renderEarth.day) { renderEarth.day = null; earthNight = false }
@@ -122,7 +123,7 @@ function renderEarth() {
   };
   cv.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); say(true) } };
 
-  let hop = 0, letterT = 0, giftT = earthGifts.length ? performance.now() + 700 : 0, last = 0; const eveT = performance.now();
+  let hop = 0, letterT = 0, last = 0; const eveT = performance.now();
   const lb = $("letterBtn");
   if (lb) lb.onclick = () => {
     if (letterT) return; lb.disabled = true; window.scrollTo({ top: 0, behavior: "smooth" }); letterT = performance.now(); babble(5);
@@ -139,8 +140,7 @@ function renderEarth() {
     if (ts - last > 120) {
       last = ts; tick++; const now = performance.now(), to = earthPx(), walking = earthX !== to; if (walking) earthX += Math.sign(to - earthX) * Math.min(1, Math.abs(to - earthX));
       if (hop > 0) hop--;
-      let gift = null; if (giftT) { const g = EARTH.GIFTS.find(q => q.id === earthGifts[0]), p = (now - giftT) / 3600; if (p >= 1) { toast(`「${g.name}」收進皮箱了`, 2600); earthGifts.shift(); giftT = earthGifts.length ? now + 500 : 0 } else if (p >= 0) gift = { rows: g.rows, p } }
-      EARTH.camp(c, id, tick, Object.assign(o, { x: earthX, walking, night, eve: allDone && !night && !walking, jump: hop, gift, letter: letterT ? (now - letterT) / 4000 : null }));
+      EARTH.camp(c, id, tick, Object.assign(o, { x: earthX, walking, night, eve: allDone && !night && !walking, jump: hop, letter: letterT ? (now - letterT) / 4000 : null }));
       EARTH.route(rc, at, leg.frac, tick, true, wellDone());
       if (letterT && now - letterT > 4000) { lettered(); return }
       if (eve && now - eveT > 9000 && !letterT) { earthEve = false; earthNight = true; renderEarth.day = today() + id; renderEarth2(); return }
@@ -186,7 +186,7 @@ function endScene() {
   }
   if (!S.visited.includes("e-" + id)) {
     S.visited.push("e-" + id); S.earthLog = Object.assign({}, S.earthLog, { [id]: Object.assign({ d: today(), n: seenCount() }, id === "desert" ? { bank: wellBank() } : id === "land" ? { goal: bankGoal() } : {}) }); save();
-    earthGifts = id === "wheat" ? [] : id === "train" ? ["wheat", "train"] : [id];
+    S.settings.giftWait = id === "wheat" ? [] : id === "train" ? ["wheat", "train"] : [id]; save();
   }
   earthX = null; earthNight = false; earthEve = false; earthTurn = 0; renderEarth.day = null; go("home");
 }
@@ -234,6 +234,55 @@ function renderScene() {
     if (!o.say && !o.tap && s > Math.max(step[1], o.nar && !o.quick ? 4.4 : 0) + (o.quick ? 0 : .2)) next();
   };
   show(); loop();
+}
+
+/* ---------- 收到紀念物 ----------
+   The author could not feel that a souvenir had been given (12/30): so it fills the screen and waits for a tap, then the
+   suitcase opens, it drops into its own place and the lid closes. What is still waiting is saved, so closing the
+   app halfway never skips it. Two at once (the wheat and the ticket) come one after the other into the open case. */
+function giftWait() { return S.settings.giftWait || [] }
+function giftRing(notes) {
+  if (S.settings.sfx) whenAudio(ac => notes.forEach((f, i) => {
+    const t = ac.currentTime + .02 + i * .13, o = ac.createOscillator(), g = ac.createGain(); o.type = "triangle"; o.frequency.value = f;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.06, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .6); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .65);
+  }));
+}
+const GIFT_SKY = Array.from({ length: 34 }, (_, i) => [(i * 37) % 120, (i * 53) % 100, i % 5]);
+function renderGift() {
+  const id = giftWait()[0], gi = EARTH.GIFTS.findIndex(q => q.id === id); if (gi < 0) { S.settings.giftWait = []; go("home"); return }
+  const g = EARTH.GIFTS[gi], more = giftWait().length > 1, opened = renderGift.open; renderGift.open = false;
+  app.innerHTML = `<canvas class="scene case" id="gcv" width="120" height="100" role="img" aria-label="${g.from}送給你：${g.name}"></canvas>
+  <button class="btn gift-say" id="gsay"></button>`;
+  const cv = document.getElementById("gcv"), c = cv.getContext("2d"), say = document.getElementById("gsay"), cl = v => Math.max(0, Math.min(1, v)), ez = v => (1 - Math.cos(Math.PI * cl(v))) / 2;
+  const mid = (x, y, z) => spr(c, g.rows, Math.round(x - g.rows[0].length * z / 2), Math.round(y - g.rows.length * z / 2), z);
+  const glow = (x, y, k, r) => { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + (k >> 4) % 2 * .39, d = r + (k + i) % 6 / 3, z = i % 2 ? 1 : 2; c.fillStyle = (k + i * 3) % 9 < 5 ? "#fff6a8" : "#f2c14e"; c.fillRect(Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d), z, z) } };
+  const [ax, ay] = EARTH.CASE_AT[gi], t0 = performance.now(), wait = giftWait().slice(1); let tap = 0, step = 0, last = 0;
+  const OPEN = opened ? .2 : 1.8, LAND = OPEN + .9, SHUT = LAND + 1.2, END = more ? SHUT : SHUT + 1.5;   // seconds after the tap
+  const done = () => { S.settings.giftWait = wait; save(); renderGift.open = more; go(more ? "gift" : "home") };
+  cv.onclick = say.onclick = () => {
+    if (tap) { if (step === 3 && !more) done(); return }
+    if (performance.now() - t0 < 900) return; tap = performance.now(); if (!opened) EARTH.leather(true);
+  };
+  const frame = now => {
+    const k = Math.floor(now / 120), s = (now - t0) / 1000, u = tap ? (now - tap) / 1000 : 0; c.imageSmoothingEnabled = false;
+    if (!tap || u < .15) {
+      c.fillStyle = "#1b2350"; c.fillRect(0, 0, 120, 100); GIFT_SKY.forEach(([x, y, q]) => { c.fillStyle = (k + q * 4) % 20 < 14 ? "#6d6a9c" : "#fff6a8"; c.fillRect(x, y, 1, 1) });
+      const w = Math.round(38 * ez(s / .8)); c.fillStyle = "#2a3468"; for (let q = -w; q <= w; q++) { const h = Math.round(Math.sqrt(w * w - q * q)); c.fillRect(60 + q, 48 - h, 1, h * 2) }
+      if (s > .5) { mid(60, 48 + Math.round(Math.sin(k / 5) * 1.4), s < .7 ? 2 : s < .85 ? 4 : 5); glow(60, 48, k, 40) }
+      if (s > .6 && !step) { step = 1; giftRing([523, 659, 784, 1046]); say.innerHTML = `<span class="lab">${g.from}${id === "well" ? "留給你的" : "送給你"}</span><b>${g.name}</b><span class="note">點一下，放進小皮箱 ▸</span>` }
+      return;
+    }
+    EARTH.suitcase(c, k, EARTH.GIFTS.map((_, i) => i === gi ? u >= LAND : earthGift(i) && !wait.includes(EARTH.GIFTS[i].id)), -1, u >= SHUT && !more ? 1 - ez((u - SHUT) / 1.3) : opened ? 1 : ez((u - .3) / 1.4));
+    if (u < LAND) { const f = ez((u - OPEN) / .9); mid(60 + (ax - 60) * f, 15 + (ay + 1 - g.rows.length / 2 - 15) * f, f < .35 ? 3 : f < .7 ? 2 : 1) }
+    else if (u < SHUT) glow(ax, ay - 4, k, 9);
+    if (u >= LAND && step < 2) { step = 2; giftRing([392, 523]); say.innerHTML = `<b>${g.name}放進去了</b><span class="note">小皮箱 ${EARTH.GIFTS.filter((q, i) => earthGift(i) && !wait.includes(q.id)).length} / 7 件</span>` }
+    if (u >= SHUT && step < 3) { step = 3; if (!more) EARTH.leather(false) }
+  };
+  const loop = ts => {
+    if (tap && performance.now() - tap > END * 1000) { done(); return }
+    if (ts - last > 40) { last = ts; frame(performance.now()) } anim = requestAnimationFrame(loop);
+  };
+  frame(t0); anim = requestAnimationFrame(loop);
 }
 
 /* ---------- 走過的路 ---------- */
@@ -317,5 +366,5 @@ function renderLook() {
   document.getElementById("back").onclick = () => go("home");
   app.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { if (b.dataset.k === "rose") { window.scrollTo({ top: 0, behavior: "smooth" }); princeTalk(bubble, "rose") } else go(b.dataset.k) });
 }
-Object.assign(VIEWS, { scene: renderScene, trip: renderTrip, suitcase: renderSuitcase, letter: renderLetter, b612: renderLook });
+Object.assign(VIEWS, { scene: renderScene, trip: renderTrip, suitcase: renderSuitcase, gift: renderGift, letter: renderLetter, b612: renderLook });
 render();   // everything is loaded: show the cover

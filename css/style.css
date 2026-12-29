@@ -271,6 +271,8 @@ button.chip{font:inherit;color:inherit;cursor:pointer;text-align:left}
 .pack .no{color:#ff9a9a}
 /* ---------- 地球 ---------- */
 .scene.camp{cursor:pointer;touch-action:auto}
+.gift-say{min-height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}
+.gift-say b{color:var(--gold);font-size:18px}.gift-say .lab{font-size:13px}
 .scene.case{aspect-ratio:120/100;cursor:pointer;touch-action:auto}
 canvas.route{aspect-ratio:128/33}
 .pixi{width:48px;height:28px;image-rendering:pixelated;vertical-align:middle}
