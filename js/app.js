@@ -1,6 +1,6 @@
 /* B612 單字星球 — game logic. Progress lives in this browser's localStorage, with a backup code in Settings. */
 "use strict";
-const APP_VERSION = "2026-12-29 · 兩個意思版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
+const APP_VERSION = "2026-12-29 · 不迷路版";   // keep in sync with version.json   // shown in Settings so you can tell which version the phone is running
 
 /* ---------- 題庫 ---------- */
 // Book units first (your handwritten Day 1–2), then the extra topic units, then the movie bonus unit.
@@ -60,27 +60,32 @@ function onEarth() { return S.visited.includes("e-land") }
 function wellDone() { return S.visited.includes("e-well") }
 function earthAt() { let at = 0; ESTOPS.slice(0, 6).forEach((id, i) => { if (S.visited.includes("e-" + id)) at = i }); return at }   // after the well he stays in the desert
 function planetsSeen() { return STOPS.slice(1, 7).filter(st => S.visited.includes(st.id)).length }
-function earthGoal() { const p = bankProgress(bankId()); return seenCount() + p.total - p.seen }
+// Where the desert is: at the last new word of the chosen bank, as it was on the day he landed (S.earthLog.land.goal).
+// Another bank chosen later can bring the desert nearer, never move it farther away; its other words are learned in the desert.
+function bankGoal() { const p = bankProgress(bankId()); return seenCount() + p.total - p.seen }
+function earthGoal() { const kept = (S.earthLog && S.earthLog.land || {}).goal; return kept ? Math.min(kept, bankGoal()) : bankGoal() }
+function keepGoal() { const l = onEarth() && S.earthLog && S.earthLog.land; if (l && !l.goal) { S.earthLog.land = Object.assign({}, l, { goal: bankGoal() }); save() } }   // landed before this was written down
 function earthMark(i) { const a = LEG * 7; return a + Math.round(Math.max(0, earthGoal() - a) * i / 5) }
 function earthLog(id) { return (S.earthLog || {})[id] || { d: today(), n: seenCount() } }
 // The well: on the day of the exam. Without an exam (or when it was over before he reached the desert): after seven sunsets there.
 const WELL_DAYS = 7;
 function wellLeft() { const d = earthLog("desert").d, E = examDay(); return E && E >= d ? Math.max(0, E - today()) : Math.max(0, WELL_DAYS - S.sunsets.filter(x => x >= d).length) }
 // Short meetings on the road, halfway between two stops: the flower with three petals before the mountain, the pill
-// seller before the desert, as in the book. Whoever is already past that point meets them the next time he moves on.
+// seller before the desert, as in the book. With no new words left he could move on without having met them, so whoever
+// is ready for the next stop meets them first. Whoever is already past that point meets them the next time he moves on.
 const ROADSIDE = [{ id: "petal", leg: 0, name: "三片花瓣的花" }, { id: "pills", leg: 4, name: "賣止渴藥的人" }];
 function pendingRoadside() {
-  const at = earthAt(), n = seenCount();
-  const m = ROADSIDE.find(r => !S.visited.includes("e-" + r.id) && (at > r.leg || (at === r.leg && n >= (earthMark(r.leg) + earthMark(r.leg + 1)) / 2 && n > earthLog(ESTOPS[at]).n)));
+  const at = earthAt(), n = seenCount(), go = nextReady();
+  const m = ROADSIDE.find(r => !S.visited.includes("e-" + r.id) && (at > r.leg || (at === r.leg && (go || n >= (earthMark(r.leg) + earthMark(r.leg + 1)) / 2 && n > earthLog(ESTOPS[at]).n))));
   return m ? "e-" + m.id : null;
 }
+// one stop at a time: some new word must have been learned since the last arrival, or a day must have passed
+function nextReady() { const at = earthAt(), last = earthLog(ESTOPS[at]), n = seenCount(); return at < 5 && n >= earthMark(at + 1) && (n > last.n || today() > last.d) }
 function pendingEarth() {
   if (!onEarth()) return null;
   const at = earthAt(), road = pendingRoadside(); if (road) return road;
   if (at === 5) return !wellDone() && !wellLeft() ? "e-well" : null;
-  // one stop at a time: some new word must have been learned since the last arrival, or a day must have passed
-  const last = earthLog(ESTOPS[at]), n = seenCount();
-  return n >= earthMark(at + 1) && (n > last.n || today() > last.d) ? "e-" + ESTOPS[at + 1] : null;
+  return nextReady() ? "e-" + ESTOPS[at + 1] : null;
 }
 function pendingLanding() {
   const legs = legsDone();
@@ -233,6 +238,7 @@ function mergeStates(a, b) {
   const uni = (p, q) => [...new Set([...(p || []), ...(q || [])])].sort((m, n) => (m > n ? 1 : m < n ? -1 : 0));
   out.sunsets = uni(a.sunsets, b.sunsets); out.foxDays = []; out.roseDays = uni(a.roseDays, b.roseDays); out.letterDays = uni(a.letterDays, b.letterDays); out.letterSeen = Math.max(a.letterSeen || 0, b.letterSeen || 0); out.shieldDay = a.shieldDay || b.shieldDay || null; out.visited = uni(a.visited, b.visited);
   out.earthLog = Object.assign({}, a.earthLog); Object.entries(b.earthLog || {}).forEach(([id, x]) => { const y = out.earthLog[id]; if (!y || x.d < y.d) out.earthLog[id] = x });   // the earlier arrival wins
+  { const g = [a, b].map(q => (q.earthLog && q.earthLog.land || {}).goal).filter(Boolean); if (g.length && out.earthLog.land) out.earthLog.land = Object.assign({}, out.earthLog.land, { goal: Math.min(...g) }) }
   const cust = {}; [...(a.custom || []), ...(b.custom || [])].forEach(c => { cust[c.w.toLowerCase()] = cust[c.w.toLowerCase()] || c }); out.custom = Object.values(cust);
   out.seeds = mergeSeeds(a.seeds, b.seeds);
   const ta = a.today, tb = b.today;
@@ -500,7 +506,7 @@ function replanToday() {
   const o = S.today; S.today = null; ensureToday(); const T = S.today;
   if (o && !o.temp && o.day === T.day && !T.temp) { T.done[2] = o.done[2]; if (o.dq) { T.dq = o.dq; T.rv = o.rv } if (o.stars) T.stars = o.stars; save() }
 }
-function ensureToday() { planNew(); if (!S.today.temp) planDead() }
+function ensureToday() { planNew(); if (!S.today.temp) { planDead(); keepGoal() } }
 function planNew() {
   const t = today();
   if (hasSession() && !SB.syncedOnce && !(S.today && S.today.day === t && !S.today.temp)) {

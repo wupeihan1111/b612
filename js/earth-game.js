@@ -185,7 +185,7 @@ function endScene() {
     if (!S.visited.includes("e-" + id)) S.visited.push("e-" + id); save(); go("home"); return;
   }
   if (!S.visited.includes("e-" + id)) {
-    S.visited.push("e-" + id); S.earthLog = Object.assign({}, S.earthLog, { [id]: Object.assign({ d: today(), n: seenCount() }, id === "desert" ? { bank: wellBank() } : {}) }); save();
+    S.visited.push("e-" + id); S.earthLog = Object.assign({}, S.earthLog, { [id]: Object.assign({ d: today(), n: seenCount() }, id === "desert" ? { bank: wellBank() } : id === "land" ? { goal: bankGoal() } : {}) }); save();
     earthGifts = id === "wheat" ? [] : id === "train" ? ["wheat", "train"] : [id];
   }
   earthX = null; earthNight = false; earthEve = false; earthTurn = 0; renderEarth.day = null; go("home");

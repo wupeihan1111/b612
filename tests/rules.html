@@ -185,6 +185,18 @@
     S.sunsets = [1, 2, 3, 4, 5, 6, 7].map(d => t0 - 8 + d); check("看滿 7 次夕陽：走到井", pendingLanding(), "e-well");
     S.visited.push("e-well"); check("走過井：留在沙漠，故事不重走", [pendingLanding(), earthAt()], [null, 5]);
 
+    { reset(); seenN(1050); S.visited = six.slice(); startScene("land", true); endScene(); const M = () => [0, 1, 2, 3, 4, 5].map(earthMark), home = M();
+      S.profile.bank = "topic"; check("剛到地球就換成字比較多的書：沙漠不會變遠", [home[5], bankGoal() > 0 && M()[5] <= 1240], [1240, true]);
+      S.profile.bank = "hackers"; S.earthLog.land.goal = 1100; check("終點線記的是到地球那天的，後來字變多也不會往後移", [bankGoal(), M()[5]], [1240, 1100]);
+      S.earthLog.land.goal = 1240; learn(bankIds("movie")); S.profile.bank = "movie"; check("換成已經背完的書：沙漠變近", [M()[5] < 1240, M()[5] === seenCount()], [true, true]);
+      reset(); seenN(1240); S.profile.bank = "topic"; S.visited = [...six, "e-petal", "e-pills", ...ESTOPS.slice(0, 5).map(x => "e-" + x)]; S.earthLog = { land: { d: t0 - 5, n: 1050, goal: 1240 }, train: { d: t0 - 1, n: 1240 } };
+      check("在火車站換書：還是走得到沙漠", [bankGoal() > 1240, pendingLanding()], [true, "e-desert"]);
+      S.profile.bank = "hackers"; S.earthLog = { land: { d: t0 - 5, n: 1050 } }; ensureToday(); check("以前就到地球的人：補記終點線", S.earthLog.land.goal, 1240);
+      const A = fresh(), B = fresh(); A.earthLog = { land: { d: t0 - 5, n: 1050 } }; B.earthLog = { land: { d: t0 - 5, n: 1050, goal: 1240 } }; check("兩台裝置：終點線合併後還在", [mergeStates(A, B).earthLog.land.goal, mergeStates(B, A).earthLog.land.goal], [1240, 1240]) }
+    { reset(); seenN(1240); S.visited = [...six, "e-land"]; S.earthLog = { land: { d: t0, n: 1240, goal: 1240 } }; const same = pendingLanding(); S.earthLog.land.d = t0 - 1;
+      const seq = []; for (let i = 0; i < 12; i++) { const p = pendingLanding(); if (!p) { Object.values(S.earthLog).forEach(x => x.d--); if (!pendingLanding()) break; continue } seq.push(p.slice(2)); startScene(p.slice(2), true); endScene() }
+      check("整本書背完才到地球：當天不會連走，順序照原著", [same, seq], [null, ["petal", "mount", "roses", "wheat", "train", "pills", "desert"]]) }
+
     atDesert(t0); check("背完 Hackers：井裡是玫瑰座", wellBank(), "hackers");
     S.profile.bank = "topic"; check("考試前換成別本書：井裡還是背完的玫瑰座", [bankId(), wellBank()], ["topic", "hackers"]);
     S.visited = S.visited.filter(x => x !== "e-desert"); startScene("desert", true); endScene(); check("走到沙漠時記下是哪本書", S.earthLog.desert.bank, "hackers");
